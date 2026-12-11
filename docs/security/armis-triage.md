@@ -78,3 +78,25 @@ Final statuses (Fixed + commit) are filled in at Step 6.
 Armis reported 14 High / 7 Medium / 3 Low+Info. Our list is a superset: npm audit has newer advisories than the
 scan (zod, cross-spawn, fast-xml-parser ≤ 5.12.0, minimatch ≤ 11.0.7), and the manual review found issues
 in recording and Slack that Armis may have grouped differently.
+
+## Step 2 notes: dependencies
+
+Upgraded direct dependencies (all within their current major): `zod` 4.6.7, `fast-xml-parser` 5.12.1,
+`@slack/bolt` 5.2.0 (brings `@slack/socket-mode` 3.2 and a patched `undici`), `@slack/web-api` 8.8.0,
+`@modelcontextprotocol/sdk` 1.32.2 (patched `body-parser`, `hono`, `@hono/node-server`, `fast-uri`, `qs`,
+`ip-address`, `cross-spawn`), plus `execa`, `fflate`, `playwright`; dev: `shx` 0.4.0, `eslint` 10.16,
+`typescript-eslint` 8.75, `vitest` 5.1, `prettier` 3.10. Removed `ffmpeg-static`, the only package with an install
+script.
+
+**One override**, in `package.json`: `"overrides": {"@oclif/core": {"minimatch": "11.0.12"}}`.
+The newest `@oclif/core` 4.x (4.14.0) still depends on `minimatch@^10`, and every 10.x is affected. The fix npm
+offers is `@oclif/core` 5, a major upgrade of the framework the Agentia CLI host loads the plugin into, so it could
+break plugin loading. `@oclif/core` 4 imports only the named `minimatch()` function (`lib/config/plugin-loader.js`),
+which 11.x keeps unchanged. Build, typecheck, all tests and the offline demo pass with the override. Remove it when
+`@oclif/core` 4 depends on a patched minimatch, or when the plugin moves to `@oclif/core` 5.
+
+Not upgraded on purpose: `typescript` 7, `oclif` 6, `@types/node` 26 (majors with no security fixes).
+
+After Step 2: `npm audit` 0 vulnerabilities; OSV-Scanner 0 vulnerable packages; license-checker finds no GPL package.
+`fsevents` (optional macOS dependency of the dev tooling) has an install script that npm 11 holds for review; it is
+not part of the published plugin.
