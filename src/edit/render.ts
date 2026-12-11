@@ -10,6 +10,7 @@ import type {Tts} from '../narrate/tts.js'
 import type {Recording} from '../record/record.js'
 import {showDir} from '../script/files.js'
 import type {DemoScript} from '../script/schema.js'
+import {safeJoin} from '../security/index.js'
 import {cardSegmentArgs, concatArgs, previewArgs, stepSegmentArgs, stepStillArgs} from './ffmpeg-cmd.js'
 import {renderStills} from './stills.js'
 import {backgroundHtml, endCardHtml, overlayHtml, titleCardHtml} from './templates.js'
@@ -79,8 +80,8 @@ async function ff(bin: string, args: string[]) {
 export async function renderShow(o: RenderOptions): Promise<RenderResult> {
   const story = o.script.story.name
   const {dir, rec} = loadRecording(o.root, story)
-  const work = path.join(dir, 'render')
-  const stillsDir = path.join(work, 'stills')
+  const work = safeJoin(dir, 'render')
+  const stillsDir = safeJoin(work, 'stills')
   fs.mkdirSync(stillsDir, {recursive: true})
 
   const frame = (id: string) => {
@@ -116,7 +117,7 @@ export async function renderShow(o: RenderOptions): Promise<RenderResult> {
   if (o.stillsOnly) return {mp4: '', preview: '', seconds: 0, hash: '', reused: false, stills}
 
   const clips = await narrate(o.script, {
-    dir: path.join(work, 'audio'),
+    dir: safeJoin(work, 'audio'),
     tts: o.tts,
     ffmpeg: o.ffmpeg,
     seconds: o.seconds,

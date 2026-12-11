@@ -343,3 +343,40 @@ describe('Slack output encoding (CWE-116)', () => {
     expect(release).not.toContain('javascript:')
   })
 })
+
+describe('Armis re-scan fixes', () => {
+  it('drops the Open in UAT button unless the link is plain https', () => {
+    for (const uatUrl of [
+      'javascript:alert(1)',
+      'http://evil.example',
+      'https://x.example/a b',
+      'https://x|<evil>',
+    ]) {
+      const actions = reviewBlocks({...info, uatUrl}).find((b) => b.type === 'actions') as {
+        elements: unknown[]
+      }
+      expect(JSON.stringify(actions)).not.toContain('openUat')
+      expect(actions.elements).toHaveLength(2)
+    }
+    const ok = reviewBlocks({...info, uatUrl: 'https://uat.example.com/lightning'})
+    expect(JSON.stringify(ok)).toContain('https://uat.example.com/lightning')
+  })
+
+  it('HTML-encodes names and comments in the Copado note', () => {
+    const note = formatNote({
+      kind: 'changes_requested',
+      by: '<img src=x onerror=alert(1)>',
+      at: AT,
+      comment: `"a" & 'b' <script>`,
+    })
+    expect(note).not.toMatch(/<img|<script/)
+    expect(note).toContain('&lt;img src=x onerror=alert(1)&gt;')
+    expect(note).toContain('&quot;a&quot; &amp;')
+  })
+
+  it('leaves out a video link that is not plain https', () => {
+    expect(formatNote({kind: 'approved', by: 'P', at: AT, videoUrl: 'javascript:alert(1)'})).not.toContain(
+      'Video:',
+    )
+  })
+})

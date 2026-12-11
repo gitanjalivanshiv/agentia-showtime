@@ -49,12 +49,13 @@ export function reviewBlocks(i: ReviewInfo): Block[] {
       value: i.story,
     },
   ]
-  if (i.uatUrl) {
+  const uat = safeLink(i.uatUrl)
+  if (uat) {
     buttons.push({
       type: 'button',
       action_id: ACTIONS.openUat,
       text: {type: 'plain_text', text: '🔗 Open in UAT', emoji: true},
-      url: i.uatUrl,
+      url: uat,
     })
   }
   return [

@@ -80,6 +80,11 @@ export async function startHub(o: HubOptions): Promise<Hub> {
     const b = body as unknown as ClickBody
     const story = storyFrom(b.actions?.[0]?.value)
     if (!story) return
+    // Checked here and again inside applyDecision: only configured approvers can record a decision.
+    if (!allowed(b.user.id)) {
+      o.log(`refused approve ${story} by ${sanitizeForLog(b.user.id, 40)}: not an approver`)
+      return reply(b.channel?.id, b.user.id, {status: 'not-allowed'})
+    }
     o.log(`approve ${story} by ${sanitizeForLog(b.user.id, 40)}`)
     await reply(
       b.channel?.id,
@@ -121,6 +126,10 @@ export async function startHub(o: HubOptions): Promise<Hub> {
     const b = body as unknown as ViewBody
     const story = storyFrom(b.view.private_metadata)
     if (!story) return
+    if (!allowed(b.user.id)) {
+      o.log(`refused changes ${story} by ${sanitizeForLog(b.user.id, 40)}: not an approver`)
+      return
+    }
     const comment = (b.view.state.values.comment_block?.comment?.value?.trim() ?? '').slice(0, 1500)
     o.log(`changes requested ${story} by ${sanitizeForLog(b.user.id, 40)}`)
     const out = await applyDecision(deps, {

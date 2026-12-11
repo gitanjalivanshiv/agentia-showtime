@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import type {DemoScript} from '../script/schema.js'
+import {hasControlChars, safeJoin, STEP_ID_RE} from '../security/index.js'
 import {audioSeconds, type Tts} from './tts.js'
 
 export interface Clip {
@@ -29,7 +30,11 @@ export interface NarrateOptions {
 
 /** One audio clip per card. Existing clips for identical text are reused so re-renders are cheap and stable. */
 export async function narrate(script: DemoScript, o: NarrateOptions): Promise<Clip[]> {
-  fs.mkdirSync(o.dir, {recursive: true})
+  // The folder is built by the caller with safeJoin; it must still be an absolute, plain path.
+  if (!path.isAbsolute(o.dir) || hasControlChars(o.dir) || o.dir.split(/[\\/]/).includes('..'))
+    throw new Error('The narration folder must be an absolute path without ".." or control characters.')
+  const dir = path.resolve(o.dir)
+  fs.mkdirSync(dir, {recursive: true})
   const lines = [
     {id: 'title', text: introLine(script)},
     ...script.steps.map((s) => ({id: s.id, text: s.narration})),
@@ -38,7 +43,8 @@ export async function narrate(script: DemoScript, o: NarrateOptions): Promise<Cl
   const probe = o.seconds ?? ((f: string) => audioSeconds(f, o.ffmpeg ?? 'ffmpeg'))
   const clips: Clip[] = []
   for (const [i, line] of lines.entries()) {
-    const file = path.join(o.dir, `${String(i).padStart(2, '0')}-${line.id}.aiff`)
+    if (!STEP_ID_RE.test(line.id)) throw new Error(`Invalid step id for narration: ${line.id.slice(0, 40)}`)
+    const file = safeJoin(dir, `${String(i).padStart(2, '0')}-${line.id}.aiff`)
     const memo = `${file}.txt`
     const cached =
       fs.existsSync(file) &&

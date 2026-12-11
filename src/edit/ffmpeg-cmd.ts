@@ -1,6 +1,27 @@
+import path from 'node:path'
+
+import {hasControlChars} from '../security/index.js'
 import {WINDOW} from './templates.js'
 
 /** Pure builders for the ffmpeg command lines, so they can be tested without running ffmpeg. */
+
+const MEDIA_EXT = /\.(png|aiff|wav|mp3|m4a|mp4|txt)$/i
+
+/**
+ * Every file path given to ffmpeg passes through here (CWE-73). Paths are built by Showtime with safeJoin, but
+ * ffmpeg also reads URLs and protocols (`http:`, `concat:`, `pipe:`), and a leading `-` would be read as an
+ * option, so those, control characters and unexpected file types are refused.
+ */
+export function mediaPath(p: string): string {
+  if (typeof p !== 'string' || !p || p.length > 4096) throw new Error('Invalid media path.')
+  if (hasControlChars(p)) throw new Error('Media path contains control characters.')
+  if (p.startsWith('-')) throw new Error('Media path must not start with "-".')
+  if (/^[A-Za-z][A-Za-z0-9+.-]+:/.test(p))
+    throw new Error('Media path must be a local file, not a URL or protocol.')
+  if (p.split(/[\\/]/).includes('..')) throw new Error('Media path must not contain "..".')
+  if (!MEDIA_EXT.test(p)) throw new Error(`Unexpected media file type: ${path.extname(p).slice(0, 10)}`)
+  return p
+}
 
 export const FPS = 30
 const ENCODE = [
@@ -69,7 +90,7 @@ export function stepSegmentArgs(s: StepSegment): string[] {
     '-t',
     s.dur.toFixed(3),
     '-i',
-    s.bg,
+    mediaPath(s.bg),
     '-loop',
     '1',
     '-framerate',
@@ -77,7 +98,7 @@ export function stepSegmentArgs(s: StepSegment): string[] {
     '-t',
     s.dur.toFixed(3),
     '-i',
-    s.shot,
+    mediaPath(s.shot),
     '-loop',
     '1',
     '-framerate',
@@ -85,9 +106,9 @@ export function stepSegmentArgs(s: StepSegment): string[] {
     '-t',
     s.dur.toFixed(3),
     '-i',
-    s.overlay,
+    mediaPath(s.overlay),
     '-i',
-    s.audio,
+    mediaPath(s.audio),
     '-filter_complex',
     filter,
     '-map',
@@ -97,7 +118,7 @@ export function stepSegmentArgs(s: StepSegment): string[] {
     '-t',
     s.dur.toFixed(3),
     ...ENCODE,
-    s.out,
+    mediaPath(s.out),
   ]
 }
 
@@ -123,9 +144,9 @@ export function cardSegmentArgs(s: CardSegment): string[] {
     '-t',
     s.dur.toFixed(3),
     '-i',
-    s.card,
+    mediaPath(s.card),
     '-i',
-    s.audio,
+    mediaPath(s.audio),
     '-filter_complex',
     `[0:v]format=yuv420p[v];${audioChain(1, s.lead, s.dur)}`,
     '-map',
@@ -135,7 +156,7 @@ export function cardSegmentArgs(s: CardSegment): string[] {
     '-t',
     s.dur.toFixed(3),
     ...ENCODE,
-    s.out,
+    mediaPath(s.out),
   ]
 }
 
@@ -150,7 +171,7 @@ export function concatArgs(listFile: string, out: string): string[] {
     '-safe',
     '0',
     '-i',
-    listFile,
+    mediaPath(listFile),
     '-c',
     'copy',
     '-movflags',
@@ -159,7 +180,7 @@ export function concatArgs(listFile: string, out: string): string[] {
     '+bitexact',
     '-map_metadata',
     '-1',
-    out,
+    mediaPath(out),
   ]
 }
 
@@ -171,7 +192,7 @@ export function previewArgs(input: string, out: string): string[] {
     '-loglevel',
     'error',
     '-i',
-    input,
+    mediaPath(input),
     '-vf',
     'scale=960:540',
     '-c:v',
@@ -194,7 +215,7 @@ export function previewArgs(input: string, out: string): string[] {
     '-1',
     '-movflags',
     '+faststart',
-    out,
+    mediaPath(out),
   ]
 }
 
@@ -207,15 +228,15 @@ export function stepStillArgs(s: {bg: string; shot: string; overlay: string; out
     '-loglevel',
     'error',
     '-i',
-    s.bg,
+    mediaPath(s.bg),
     '-i',
-    s.shot,
+    mediaPath(s.shot),
     '-i',
-    s.overlay,
+    mediaPath(s.overlay),
     '-filter_complex',
     `[1:v]scale=${w}:${h}[z];[0:v][z]overlay=${x}:${y}[b];[b][2:v]overlay=0:0`,
     '-frames:v',
     '1',
-    s.out,
+    mediaPath(s.out),
   ]
 }

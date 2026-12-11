@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {cardSegmentArgs, concatArgs, previewArgs, stepSegmentArgs} from '../src/edit/ffmpeg-cmd.js'
+import {cardSegmentArgs, mediaPath, concatArgs, previewArgs, stepSegmentArgs} from '../src/edit/ffmpeg-cmd.js'
 import {cardSeconds} from '../src/edit/render.js'
 import {backgroundHtml, endCardHtml, esc, overlayHtml, titleCardHtml, WINDOW} from '../src/edit/templates.js'
 import {introLine, narrate, OUTRO_LINE} from '../src/narrate/narrate.js'
@@ -138,5 +138,33 @@ describe('silent narration', () => {
   it('is chosen when SHOWTIME_TTS=silent, without checking for a voice', async () => {
     const tts = await chooseTts({name: 'Samantha', rate: 165}, 'ffmpeg', {SHOWTIME_TTS: 'silent'})
     expect(tts.name).toBe('silent')
+  })
+})
+
+describe('ffmpeg inputs and narration folder (CWE-73, CWE-22)', () => {
+  it('refuses URLs, protocols, option-like, traversal and unexpected file types', () => {
+    for (const bad of [
+      'http://evil/x.aiff',
+      'concat:a.aiff|b.aiff',
+      'pipe:0.aiff',
+      '-i.aiff',
+      '../x.aiff',
+      'a.aiff\n',
+      'a.sh',
+      '',
+    ])
+      expect(() => mediaPath(bad), bad).toThrow()
+    expect(mediaPath('/tmp/show/01-x.aiff')).toBe('/tmp/show/01-x.aiff')
+    expect(() =>
+      cardSegmentArgs({card: 'c.png', audio: 'http://evil.example/a.aiff', out: 'o.mp4', dur: 5, lead: 0.6}),
+    ).toThrow(/URL/)
+  })
+
+  it('narration refuses a relative or traversing folder', async () => {
+    const tts = {name: 't', synth: async () => {}}
+    await expect(narrate(script, {dir: 'rel/audio', tts, seconds: async () => 1})).rejects.toThrow(/absolute/)
+    await expect(narrate(script, {dir: '/tmp/a/../b', tts, seconds: async () => 1})).rejects.toThrow(
+      /absolute/,
+    )
   })
 })

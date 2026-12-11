@@ -221,3 +221,20 @@ Commits are on `main`. Helpers for all Step 3 fixes are in `b92e69c`.
 | gitleaks 8.30.1 (full history) | — | **0** |
 
 Not re-run: `armis-cli` (not installed here). When Copado re-scans, or `findings.csv` arrives, map each Armis ID to a row above.
+
+## Armis re-scan of `929b888` (scan 6b1bd2f7, 11 Dec 2026)
+
+Armis reported 5 findings (4 High, 1 Medium, no Low) and filtered 43 as non-exploitable. All five are fixed.
+Armis's suggested patches were not applied as-is: the narration one would confine to the working directory
+(Showtime's root is not always the cwd) and the ffmpeg one would reduce paths to a bare file name (breaking every
+render).
+
+| # | Armis | Sev | Location | Assessment | Fix |
+|---|---|---|---|---|---|
+| 42 | CWE-862 | High | `src/review/hub.ts` approve handler | Already enforced, one call deeper: `applyDecision` checks `mayDecide` and fails closed. The scanner could not see that. | The approve handler and the changes-form submit now also check the approver list before any decision logic (defence in depth); tests drive the handlers with a mocked Bolt app. |
+| 43 | CWE-116 | High | `src/review/payloads.ts` "Open in UAT" button | Config already requires an https `uatUrl`, but the payload builder trusted its input. | The button URL goes through `safeLink` (plain https only); otherwise the button is left out. |
+| 44 | CWE-116 | High | `src/review/note.ts` | The note is plain text, but Copado's Technical Specifications field may be shown as rich text. | Name and comment are HTML-encoded after the existing single-line and block-marker cleaning; the video link is included only if it is plain https. |
+| 45 | CWE-22 | High | `src/narrate/narrate.ts` | The folder is built by `render` from `showDir` (allowlisted story name, `safeJoin`), so not reachable from outside; but `narrate` did not check. | `narrate` requires an absolute folder without `..` or control characters, checks each clip id against the step-id pattern, and builds file names with `safeJoin`; `render` builds its work folders with `safeJoin`. |
+| 46 | CWE-73 | Medium | `src/edit/ffmpeg-cmd.ts` | Paths are Showtime's own, but ffmpeg also accepts URLs and protocols. | `mediaPath()` checks every input and output path: no URL or protocol (`http:`, `concat:`, `pipe:`), no leading `-`, no `..`, no control characters, known media extensions only. |
+
+Open after this: Critical 0 · High 0 · Medium 0 · Low 1 (#41, org ID in git history: owner decision).
