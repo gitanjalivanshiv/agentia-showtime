@@ -20,3 +20,9 @@ local/
 
 # The internal build brief stays local
 /CLAUDE.md
+
+# Local security scan output (never published)
+.security-scan/
+findings.csv
+vex_statements.csv
+ARMIS_FIX_PROMPT.md
