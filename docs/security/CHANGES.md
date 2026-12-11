@@ -43,6 +43,13 @@ report nothing, and no GPL dependency remains.
 - Extended `.gitignore` (env variants, CSV scan outputs, key files).
 - gitleaks found no secrets in the full history.
 
+## Armis re-scan (11 December 2026)
+
+The re-scan of `929b888` reported 5 findings (4 High, 1 Medium). All five are fixed in `dd6ffc8`: the Review Hub
+checks the approver list in every handler, the "Open in UAT" button accepts only https links, the Copado note is
+HTML-encoded, the narration folder is confined, and every path handed to ffmpeg is checked (no URLs, protocols or
+option-like values). Details: `armis-triage.md`, rows #42–#46.
+
 ## Behaviour changes for users
 
 1. **ffmpeg must be installed** (`brew install ffmpeg`, `apt-get install ffmpeg`, `winget install ffmpeg`), or set
@@ -60,7 +67,7 @@ report nothing, and no GPL dependency remains.
 
 ```bash
 rm -rf node_modules && npm ci
-npm run build && npm run typecheck && npm test && npm run lint   # 170 tests
+npm run build && npm run typecheck && npm test && npm run lint   # 177 tests
 npm audit                                                        # 0 vulnerabilities
 examples/demo/try-offline.sh                                     # needs ffmpeg on PATH
 ```
