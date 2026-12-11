@@ -63,6 +63,8 @@ Final statuses (Fixed + commit) are filled in at Step 6.
 | 35 | brief §5 | — | CWE-306 | Agentforce REST endpoint | **N/A.** The stretch REST API was never built; Review Hub runs only over Slack Socket Mode (outbound connection, no listening port). | — | — |
 | 36 | manual | Info | — | `npm run lint` fails locally | Housekeeping. ESLint scans the git-ignored `local/` folder. CI (clean clone) is not affected. | Add `local/` to the ESLint ignores. | 1 |
 | 38 | zizmor | Medium | CWE-522 | `.github/workflows/ci.yml` `actions/checkout` ×2 | Fix. `persist-credentials` defaults to true, so the job token stays in `.git/config` for later steps. | `persist-credentials: false`. | 1 |
+| 39 | manual (Step 3) | Medium | CWE-94 | `src/record/robot.ts:82` | Fix. The generated robot built its base URL with `Evaluate '/'.join('''${url}'''…)`, which pastes the live page URL into Python source. | Use Robot's `$url` variable syntax with `urllib.parse.urlsplit`, so the URL is passed as a value. | 3 |
+| 40 | manual (Step 3) | Low | CWE-117/116 | `src/review/note.ts`, `src/review/store.ts:appendFeedback` | Fix. A Slack display name or comment could hold `[/Showtime review]` or a Markdown heading and forge a decision entry in the Copado note or the feedback file the developer's agent reads. | Single-line fields with block markers neutralised in notes; feedback comments quoted line by line, names escaped. | 3 |
 | 37 | brief §4 Step 5 | — | CWE-798 | Git history (29 commits) | Pending. Armis scanned only the latest commit. A grep of tracked files at HEAD found only placeholder tokens (`xoxb-your-bot-token`, `xoxb-fake`). | gitleaks over the full history. | 5 |
 
 ## Counts (pre-fix)
@@ -100,3 +102,37 @@ Not upgraded on purpose: `typescript` 7, `oclif` 6, `@types/node` 26 (majors wit
 After Step 2: `npm audit` 0 vulnerabilities; OSV-Scanner 0 vulnerable packages; license-checker finds no GPL package.
 `fsevents` (optional macOS dependency of the dev tooling) has an install script that npm 11 holds for review; it is
 not part of the published plugin.
+
+## Step 3 notes: code weaknesses
+
+Shared module `src/security/`:
+
+| Helper | What it does |
+|---|---|
+| `safeJoin(root, …parts)` | Rejects empty, absolute, `..`, NUL and Windows-absolute parts; resolves and requires the result inside `root`, re-checked after resolving symlinks (`fs.realpath` of the nearest existing parent). |
+| `assertStoryName` / `isStoryName` | `^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$`: Copado names (`US-0000036`) and record IDs; never a leading `-`. Also `STEP_ID_RE`, `SLACK_USER_RE`, `SLACK_CHANNEL_RE`, `SF_ALIAS_RE`, `VOICE_RE`. |
+| `sanitizeForLog` | Strips ANSI escapes, C0/C1 controls, line/paragraph separators and bidi overrides; one line; truncates. |
+| `redactSecrets` / `maskSecret` | Masks Slack, GitHub and `sk-` tokens, bearer tokens, Salesforce session IDs and secret-looking parameters. Values under 8 characters are fully masked. |
+| `escapeHtml`, `escapeSlackMrkdwn`, `escapeMarkdown` | HTML (`& < > " '`), Slack (`& < >`), Markdown (formatting characters, one line). |
+| `overrideBin`, `overrideSlackApiUrl` | The CWE-426 guard: env overrides only under `NODE_ENV=test` or `--allow-custom-bins`, absolute path to an existing regular file, warning printed; `SLACK_API_URL` only https or loopback http. |
+
+Where they are applied:
+
+- **Paths (#8, #10, #11, #18):** `showDir`, `scriptPath`, `feedbackPath`, the hints file, review/decision/show files, the video folder, artifacts, frames and `session.robot` all go through `assertStoryName` + `safeJoin`. Story names from Copado that fail the allowlist are skipped by `watch`; `status` lists only valid, non-symlink folders. Frame names use only step ids that are in the script.
+- **Input validation (#9, #19, CWE-20):** every command's story argument is parsed with `assertStoryName`. MCP tools use `.strict()` zod objects (unknown fields rejected), the story allowlist and `hint` ≤ 1000 characters. Config: channels, approver IDs, `sfAlias`, voice name and rate, lengths, https `uatUrl`, absolute `ffmpegPath`. The script schema rejects control characters in every text field and caps lengths.
+- **Commands (#27, CWE-78/88):** values that may start with `-` are passed as `--flag=value` (`--prompt`, `--technical-specifications`, `--work-id`, `--replace`), and story IDs are checked before they reach `agentia`. A test fails the build if `src/` ever uses `shell: true`, `execaCommand`, `execSync` or `child_process`.
+- **Robot (#12, #39):** `esc()` turns tabs/CR/LF/controls into spaces, escapes `${…}`, `#` and a leading `name=`; `wait` accepts only a duration.
+- **Overrides (#13–15):** `SHOWTIME_AGENTIA_BIN`, `SHOWTIME_FFMPEG`, `SHOWTIME_SF_BIN`, `SLACK_API_URL` guarded as above.
+- **Approvals (#16):** `mayDecide` fails closed. `serve` refuses to start and `doctor` fails the new "Approvers" check unless `slack.approverIds` has an ID or `slack.allowAnyApprover` is `true` (doctor warns then). `init --approver <ID>` (repeatable) writes them.
+- **Slack (#17):** every Copado, AI, user and comment value is escaped; the video link must be https.
+- **Resource limits (#20, CWE-770):** artifact archive ≤ 200 MB, `output.xml` ≤ 50 MB and each screenshot ≤ 20 MB, unpacking only the entries needed; `maxBuffer` and timeouts on every spawn; script and fallback files ≤ 256 KB; feedback returned over MCP ≤ 256 KB; AI answers ≤ 100,000 characters; story lists ≤ 100.
+- **Logs and secrets (#21, #22):** `ShowtimeCommand` cleans every printed line (`log`, `logToStderr`, errors in `catch`) with `sanitizeForLog` per line plus `redactSecrets`. Error text from `agentia`, `say`, `ffmpeg` and Slack is cleaned and redacted; the lock file is read without following symlinks, at most 1 KB.
+- **Other:** `.showtime-root` pointer must be an absolute path (#28); `install-skill` refuses to delete or write through symlinks (#34); HTML templates use the shared `escapeHtml` (#30).
+
+**User-visible changes (Step 3):**
+
+1. `agentia showtime serve` will not start without `slack.approverIds` (or an explicit `"allowAnyApprover": true`). **The current local `.showtime/config.json` has no approvers, so add them before the next Slack demo.** `doctor` fails the new "Approvers" check until then.
+2. `SHOWTIME_AGENTIA_BIN`, `SHOWTIME_FFMPEG`, `SHOWTIME_SF_BIN` and `SLACK_API_URL` are ignored (with a warning) unless `--allow-custom-bins` is passed or `NODE_ENV=test`. The private rehearsal kit in `local/` relies on them: add `export NODE_ENV=test` to `local/video/rehearse/setup.sh` or pass the flag.
+3. `agentia` is now called with `--prompt=…`, `--technical-specifications=…`, `--work-id=…` and `--replace=…` (same flags, `=` form). The rehearsal fake `agentia.mjs` in `local/` reads the space-separated form and needs updating.
+4. Story arguments, config values and script text that fail validation are rejected with a message instead of being used.
+5. Feedback files quote each comment line with `> `.
