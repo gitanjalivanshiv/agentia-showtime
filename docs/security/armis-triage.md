@@ -65,6 +65,7 @@ Final statuses (Fixed + commit) are filled in at Step 6.
 | 38 | zizmor | Medium | CWE-522 | `.github/workflows/ci.yml` `actions/checkout` ×2 | Fix. `persist-credentials` defaults to true, so the job token stays in `.git/config` for later steps. | `persist-credentials: false`. | 1 |
 | 39 | manual (Step 3) | Medium | CWE-94 | `src/record/robot.ts:82` | Fix. The generated robot built its base URL with `Evaluate '/'.join('''${url}'''…)`, which pastes the live page URL into Python source. | Use Robot's `$url` variable syntax with `urllib.parse.urlsplit`, so the URL is passed as a value. | 3 |
 | 40 | manual (Step 3) | Low | CWE-117/116 | `src/review/note.ts`, `src/review/store.ts:appendFeedback` | Fix. A Slack display name or comment could hold `[/Showtime review]` or a Markdown heading and forge a decision entry in the Copado note or the feedback file the developer's agent reads. | Single-line fields with block markers neutralised in notes; feedback comments quoted line by line, names escaped. | 3 |
+| 41 | gitleaks / manual (Step 5) | Low | CWE-200 | Git history: commit `72d8e56` added `examples/demo/.sf/orgs/<org ID>/…` (Salesforce CLI source tracking); `fc33d07` removed it | **User decision.** No credential (only the org ID, metadata names and revision counters), so nothing to revoke. But it puts a playground org ID in the public history, against the repo's own "no org IDs" rule. | Rewriting public history is the owner's call. Not done. `.sf/` has been git-ignored since `fc33d07`. | 5 |
 | 37 | brief §4 Step 5 | — | CWE-798 | Git history (29 commits) | Pending. Armis scanned only the latest commit. A grep of tracked files at HEAD found only placeholder tokens (`xoxb-your-bot-token`, `xoxb-fake`). | gitleaks over the full history. | 5 |
 
 ## Counts (pre-fix)
@@ -136,3 +137,24 @@ Where they are applied:
 3. `agentia` is now called with `--prompt=…`, `--technical-specifications=…`, `--work-id=…` and `--replace=…` (same flags, `=` form). The rehearsal fake `agentia.mjs` in `local/` reads the space-separated form and needs updating.
 4. Story arguments, config values and script text that fail validation are rejected with a message instead of being used.
 5. Feedback files quote each comment line with `> `.
+
+## Step 4 notes: licences and package metadata
+
+- `package.json` already had `"license": "MIT"` and the repo a `LICENSE` file; the lockfile's root entry also says
+  MIT. Added `repository`, `homepage` and `bugs`, so the SBOM root component carries supplier and source details.
+- No dependency points to `SEE-LICENSE-IN-LICENSE.md`: this repo does not depend on any `@copado/*` package
+  (Copado is reached only by spawning the `agentia` CLI, which the user installs separately and which is not bundled).
+- Non-permissive licences left, all acceptable: `lightningcss` MPL-2.0 (dev-only via vitest → vite, not bundled),
+  `spdx-exceptions` CC-BY-3.0 (licence data, dev-only). The GPL `ffmpeg-static` is gone (Step 2).
+- Added `SECURITY.md` (private reporting through GitHub, supported versions, measures in place).
+
+## Step 5 notes: secrets in git history
+
+- `gitleaks git --redact --log-opts=--all` (v8.30.1, default rules) over all 51 commits on all refs: **no leaks found**.
+- No `.env` file other than `.env.example` was ever committed. Emails in history are only GitHub noreply addresses
+  and commit trailers; Salesforce domains are only the `example.my.salesforce.com` placeholder.
+- One hygiene finding (#41): a Salesforce org ID in history through a committed `.sf/` source-tracking folder (no
+  credentials). History was **not** rewritten; that is the owner's decision.
+- `.gitignore` now also covers `.env.*` (except `.env.example`), `*.csv`, key files (`*.pem`, `*.key`, `*.p12`) and
+  any `fixtures/**/raw/`, in addition to `.env`, `.sf/`, `.sfdx/`, `.showtime/`, `.showtime-demo/`, `local/` and
+  `.security-scan/`.

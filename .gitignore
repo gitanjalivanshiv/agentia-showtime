@@ -3,6 +3,8 @@
 .agents/
 .claude/
 .env
+.env.*
+!.env.example
 .sf/
 .sfdx/
 .showtime-demo/
@@ -26,3 +28,10 @@ local/
 findings.csv
 vex_statements.csv
 ARMIS_FIX_PROMPT.md
+
+# Scan outputs, raw data and key material (never published)
+*.csv
+*.pem
+*.key
+*.p12
+fixtures/**/raw/
