@@ -158,3 +158,66 @@ Where they are applied:
 - `.gitignore` now also covers `.env.*` (except `.env.example`), `*.csv`, key files (`*.pem`, `*.key`, `*.p12`) and
   any `fixtures/**/raw/`, in addition to `.env`, `.sf/`, `.sfdx/`, `.showtime/`, `.showtime-demo/`, `local/` and
   `.security-scan/`.
+
+## Final status (Step 6, 11 Dec 2026)
+
+Commits are on `main`. Helpers for all Step 3 fixes are in `b92e69c`.
+
+| # | Severity | Final status |
+|---|---|---|
+| 1 | High | **Fixed** `a3fdfb2` (actions pinned to SHAs) |
+| 2 | Info | **Fixed** `a3fdfb2` (`permissions: contents: read`) |
+| 3 | High | **Fixed** `4b62917` (undici via `@slack/bolt` 5.2.0) |
+| 4 | High | **Fixed** `4b62917` (body-parser via MCP SDK 1.32.2) |
+| 5 | Critical | **Fixed** `4b62917` (cross-spawn) |
+| 6 | High | **Fixed** `4b62917` (zod 4.6.7) |
+| 7 | High | **Fixed** `0170619`, `4b62917` (`ffmpeg-static` removed; system ffmpeg) |
+| 8 | High | **Fixed** `7f86eb5` (MCP paths confined, story allowlist) |
+| 9 | High | **Fixed** `7f86eb5` (story IDs validated before `agentia`) |
+| 10 | High | **Fixed** `7f86eb5` (Copado names validated; invalid skipped) |
+| 11 | High | **Fixed** `7f86eb5` (frame names only from script step ids, `safeJoin`) |
+| 12 | High | **Fixed** `7f86eb5` (Robot escaping, `wait` duration only, schema) |
+| 13 | High | **Fixed** `7f86eb5` (`SHOWTIME_AGENTIA_BIN` guard) |
+| 14 | High | **Fixed** `7f86eb5` (`SHOWTIME_FFMPEG`, `SHOWTIME_SF_BIN` guard) |
+| 15 | High | **Fixed** `7f86eb5` (`SLACK_API_URL` guard, https/loopback only) |
+| 16 | High | **Fixed** `7f86eb5` (approvals fail closed) |
+| 17 | Medium | **Fixed** `7f86eb5` (Slack mrkdwn escaping) |
+| 18 | Medium | **Fixed** `7f86eb5` (Slack payload story validated) |
+| 19 | Medium | **Fixed** `7f86eb5` (strict MCP schemas, caps) |
+| 20 | Medium | **Fixed** `7f86eb5` (artifact size caps, selective unzip) |
+| 21 | Medium | **Fixed** `7f86eb5` (all printed lines cleaned) |
+| 22 | Medium | **Fixed** `7f86eb5` (error text redacted) |
+| 23 | Medium | **Fixed** `4b62917` (hono, @hono/node-server, fast-uri, qs, ip-address) |
+| 24 | Medium | **Fixed** `4b62917` (minimatch 11.0.12 override under `@oclif/core` 4; reason above) |
+| 25 | Low/Medium | **Fixed** `4b62917` (fast-xml-parser 5.12.1) |
+| 26 | Medium | **Fixed** `4b62917` (shx 0.4.0) |
+| 27 | Low | **Fixed** `7f86eb5` (`--flag=value`) |
+| 28 | Low | **Fixed** `7f86eb5` (pointer must be absolute) |
+| 29 | Low | **Fixed** `7f86eb5` (voice name pattern) |
+| 30 | — | **False positive** (all values were escaped); now uses shared `escapeHtml` `7f86eb5` |
+| 31 | — | **False positive** (`wx` = `O_EXCL`); lock read hardened `7f86eb5` |
+| 32 | — | **False positive** (argument arrays only); enforced by a test `7f86eb5` |
+| 33 | — | **Accepted** (`$EDITOR` is the user's own choice, opt-in `--edit`, CLI only) |
+| 34 | — | **Accepted** (user-chosen CLI paths); symlink guard added `7f86eb5` |
+| 35 | — | **N/A** (no REST endpoint exists) |
+| 36 | Info | **Fixed** `80d9108` |
+| 37 | — | **Done** `5498760`: gitleaks, 51 commits, no leaks |
+| 38 | Medium | **Fixed** `a3fdfb2` (`persist-credentials: false`) |
+| 39 | Medium | **Fixed** `7f86eb5` (no URL pasted into Python) |
+| 40 | Low | **Fixed** `7f86eb5` (notes and feedback can't be forged) |
+| 41 | Low | **Open: owner decision.** Org ID in public git history (no credential). Rewriting history not done. |
+
+**Open findings by severity:** Critical 0 · High 0 · Medium 0 · Low 1 (#41, owner decision).
+
+### Scanners before → after
+
+| Tool | Before (11 Dec, pre-fix) | After |
+|---|---|---|
+| npm audit | 27 (1 Critical, 3 High, 23 Medium) | **0** |
+| OSV-Scanner 2.7.1 | 12 packages, 31 advisories | **0** |
+| Semgrep 1.189 (5 rulesets) | 5 | **0** |
+| zizmor 1.33.1 | 10 (5 High, 5 Medium) | **0** (3 low-confidence findings suppressed by zizmor's defaults) |
+| license-checker | 1 GPL package | **0** GPL |
+| gitleaks 8.30.1 (full history) | — | **0** |
+
+Not re-run: `armis-cli` (not installed here). When Copado re-scans, or `findings.csv` arrives, map each Armis ID to a row above.
