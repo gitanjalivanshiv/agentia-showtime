@@ -21,6 +21,8 @@ export const OUTRO_LINE = "That's it. Approve in Slack if it looks right, or ask
 export interface NarrateOptions {
   dir: string
   tts: Tts
+  /** ffmpeg binary used to read clip durations (default: `ffmpeg` on PATH). */
+  ffmpeg?: string
   /** Duration probe; injectable for tests. */
   seconds?: (file: string) => Promise<number>
 }
@@ -33,7 +35,7 @@ export async function narrate(script: DemoScript, o: NarrateOptions): Promise<Cl
     ...script.steps.map((s) => ({id: s.id, text: s.narration})),
     {id: 'end', text: OUTRO_LINE},
   ]
-  const probe = o.seconds ?? ((f: string) => audioSeconds(f))
+  const probe = o.seconds ?? ((f: string) => audioSeconds(f, o.ffmpeg ?? 'ffmpeg'))
   const clips: Clip[] = []
   for (const [i, line] of lines.entries()) {
     const file = path.join(o.dir, `${String(i).padStart(2, '0')}-${line.id}.aiff`)

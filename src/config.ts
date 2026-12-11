@@ -25,6 +25,11 @@ export const configSchema = z.object({
   uatUrl: z.string().url().optional(),
   voice: z.object({name: z.string().min(1), rate: z.number().int().positive()}),
   storyPrefix: z.string().min(1).default('Showtime Demo –'),
+  /** Absolute path to an ffmpeg binary. Optional: without it, `ffmpeg` is taken from PATH. */
+  ffmpegPath: z
+    .string()
+    .refine((p) => path.isAbsolute(p), 'ffmpegPath must be an absolute path')
+    .optional(),
 })
 export type ShowtimeConfig = z.infer<typeof configSchema>
 

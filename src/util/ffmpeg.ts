@@ -1,30 +1,46 @@
-import {createRequire} from 'node:module'
+import fs from 'node:fs'
+import path from 'node:path'
 
 import {execa} from 'execa'
 
 export interface FfmpegInfo {
   path: string
-  source: 'SHOWTIME_FFMPEG' | 'PATH' | 'ffmpeg-static'
+  source: 'SHOWTIME_FFMPEG' | 'config' | 'PATH'
   version: string
 }
 
+/** How to install ffmpeg, shown by `doctor` and in errors. Showtime does not bundle ffmpeg (docs/decisions.md D1). */
+export const FFMPEG_INSTALL_HINT =
+  'Install ffmpeg (macOS: `brew install ffmpeg`; Debian/Ubuntu: `sudo apt-get install ffmpeg`; Windows: `winget install ffmpeg`), or set "ffmpegPath" in .showtime/config.json to the absolute path of an ffmpeg binary.'
+
 async function versionOf(bin: string): Promise<string | undefined> {
-  const r = await execa(bin, ['-version'], {reject: false, timeout: 15_000})
+  const r = await execa(bin, ['-version'], {reject: false, timeout: 15_000, maxBuffer: 1024 * 1024})
   if (r.failed || typeof r.stdout !== 'string') return undefined
   return /ffmpeg version (\S+)/.exec(r.stdout)?.[1]
 }
 
-/** Resolution order (docs/decisions.md D1): env override, system ffmpeg, bundled ffmpeg-static. */
-export async function resolveFfmpeg(env: NodeJS.ProcessEnv = process.env): Promise<FfmpegInfo | undefined> {
+/** An explicit binary must be an absolute path to an existing regular file. */
+function usableFile(p: string): boolean {
+  if (!path.isAbsolute(p)) return false
+  try {
+    return fs.statSync(p).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Resolution order (docs/decisions.md D1): `SHOWTIME_FFMPEG` env override, the config's `ffmpegPath`, then the
+ * system `ffmpeg` on PATH. Showtime never downloads or bundles ffmpeg.
+ */
+export async function resolveFfmpeg(
+  o: {env?: NodeJS.ProcessEnv; configured?: string} = {},
+): Promise<FfmpegInfo | undefined> {
+  const env = o.env ?? process.env
   const candidates: Array<Omit<FfmpegInfo, 'version'>> = []
   if (env.SHOWTIME_FFMPEG) candidates.push({path: env.SHOWTIME_FFMPEG, source: 'SHOWTIME_FFMPEG'})
+  if (o.configured && usableFile(o.configured)) candidates.push({path: o.configured, source: 'config'})
   candidates.push({path: 'ffmpeg', source: 'PATH'})
-  try {
-    const bundled = createRequire(import.meta.url)('ffmpeg-static') as string | null
-    if (bundled) candidates.push({path: bundled, source: 'ffmpeg-static'})
-  } catch {
-    // package missing: fall through
-  }
   for (const c of candidates) {
     const version = await versionOf(c.path)
     if (version) return {...c, version}

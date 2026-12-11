@@ -8,7 +8,7 @@ import {Copado} from './agentia/copado.js'
 import {loadConfig} from './config.js'
 import {loadDotEnv} from './env.js'
 import {checkSfOrg} from './record/frontdoor.js'
-import {resolveFfmpeg} from './util/ffmpeg.js'
+import {FFMPEG_INSTALL_HINT, type FfmpegInfo, resolveFfmpeg} from './util/ffmpeg.js'
 
 export type CheckStatus = 'ok' | 'warn' | 'fail'
 export interface Check {
@@ -31,6 +31,8 @@ export interface DoctorDeps {
   sfOrg?: (alias: string) => Promise<{ok: boolean; detail: string}>
   /** Calls Slack's auth.test with the bot token; injectable for tests. */
   slackAuth?: (botToken: string) => Promise<{ok: boolean; detail: string}>
+  /** Finds ffmpeg (system PATH or the config's ffmpegPath); injectable for tests. */
+  ffmpeg?: (configured?: string) => Promise<FfmpegInfo | undefined>
 }
 
 /** Names of keys in a .env file. Values are never read into results. */
@@ -207,7 +209,8 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
     }
   }
 
-  const ff = await resolveFfmpeg(env)
+  const configuredFfmpeg = loaded.ok ? loaded.config.ffmpegPath : undefined
+  const ff = await (deps.ffmpeg ?? ((configured) => resolveFfmpeg({env, configured})))(configuredFfmpeg)
   add(
     ff
       ? {id: 'ffmpeg', label: 'ffmpeg', status: 'ok', detail: `${ff.version} (${ff.source})`}
@@ -215,8 +218,10 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
           id: 'ffmpeg',
           label: 'ffmpeg',
           status: 'fail',
-          detail: 'no ffmpeg found',
-          fix: 'Run `npm install` (ffmpeg-static is bundled) or set SHOWTIME_FFMPEG to an ffmpeg binary.',
+          detail: configuredFfmpeg
+            ? `no working ffmpeg at "${configuredFfmpeg}" (ffmpegPath) or on PATH`
+            : 'no ffmpeg on PATH',
+          fix: FFMPEG_INSTALL_HINT,
         },
   )
 

@@ -19,7 +19,7 @@ import {readScript, scriptPath, writeScript} from './script/files.js'
 import {generateScript, parseScriptYaml} from './script/generate.js'
 import {type DemoScript, estimateSeconds} from './script/schema.js'
 import {transition} from './store/lifecycle.js'
-import {resolveFfmpeg} from './util/ffmpeg.js'
+import {FFMPEG_INSTALL_HINT, resolveFfmpeg} from './util/ffmpeg.js'
 
 /** The four stages of a show, as reusable functions. `run`, `watch`, the MCP server and the single commands all call these. */
 
@@ -155,8 +155,8 @@ export async function renderStory(
   story: string,
   o: {stillsOnly?: boolean; force?: boolean} = {},
 ) {
-  const ffmpeg = await resolveFfmpeg()
-  if (!ffmpeg) throw new PipelineError('render', 'ffmpeg was not found. Run `agentia showtime doctor`.')
+  const ffmpeg = await resolveFfmpeg({configured: c.config.ffmpegPath})
+  if (!ffmpeg) throw new PipelineError('render', `ffmpeg was not found. ${FFMPEG_INSTALL_HINT}`)
   const script = readScript(c.root, story)
   const tts = await chooseTts(c.config.voice, ffmpeg.path)
   const result = await renderShow({

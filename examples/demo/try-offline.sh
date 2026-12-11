@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Offline demo. Renders a real narrated demo video from bundled screenshots and prints the Slack message
-# Showtime would send. Needs no Copado, Slack, Salesforce org or Mac: only Node 20+ and a network connection
+# Showtime would send. Needs no Copado, Slack, Salesforce org or Mac: only Node 20+, ffmpeg and a network connection
 # the first time (npm packages and a headless Chromium for the video cards).
 #
 #   examples/demo/try-offline.sh
@@ -14,6 +14,11 @@ say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
 command -v node >/dev/null || { echo "Node.js 20 or newer is required."; exit 1; }
 [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ] || { echo "Node.js 20 or newer is required."; exit 1; }
+command -v ffmpeg >/dev/null || {
+  echo "ffmpeg is required and was not found on your PATH. Showtime uses the ffmpeg on your system."
+  echo "Install it, then run this again:  macOS: brew install ffmpeg   Debian/Ubuntu: sudo apt-get install ffmpeg   Windows: winget install ffmpeg"
+  exit 1
+}
 
 say "1/4  Installing and building"
 [ -d node_modules ] || npm ci --no-audit --no-fund --loglevel=error

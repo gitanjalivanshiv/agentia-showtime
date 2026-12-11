@@ -1,6 +1,16 @@
 # Decisions
 
-## D1 — ffmpeg via `ffmpeg-static` (2026-10-07)
+## D1 — ffmpeg via `ffmpeg-static` (2026-10-07) — superseded by D1a
+
+## D1a — system ffmpeg only; `ffmpeg-static` removed (2026-12-11)
+The Armis scan for the Copado DevOps Exchange flagged `ffmpeg-static` (GPL-3.0-or-later) as a High licence finding.
+Showtime no longer bundles or downloads ffmpeg. Resolution order in `src/util/ffmpeg.ts`: `SHOWTIME_FFMPEG`
+(test override) → `ffmpegPath` in `.showtime/config.json` (absolute path to an existing file) → `ffmpeg` on PATH.
+`agentia showtime doctor` reports which one is used and gives install hints when none works. The offline demo stops
+early with the same hints instead of failing mid-render. CI installs ffmpeg with `apt-get`. This matches the brief's
+original "ffmpeg (system)". See `docs/security/armis-triage.md` #7.
+
+### Original D1 text
 Homebrew is not installed on the dev machine, and a system ffmpeg would be a setup hurdle for judges.
 Showtime depends on the `ffmpeg-static` npm package (ffmpeg 6.0, includes libx264 and aac).
 Resolution order in `src/edit/`: `SHOWTIME_FFMPEG` env var → system `ffmpeg` on PATH → `ffmpeg-static`.

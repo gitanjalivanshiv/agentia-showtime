@@ -111,7 +111,12 @@ export async function renderShow(o: RenderOptions): Promise<RenderResult> {
   }
   if (o.stillsOnly) return {mp4: '', preview: '', seconds: 0, hash: '', reused: false, stills}
 
-  const clips = await narrate(o.script, {dir: path.join(work, 'audio'), tts: o.tts, seconds: o.seconds})
+  const clips = await narrate(o.script, {
+    dir: path.join(work, 'audio'),
+    tts: o.tts,
+    ffmpeg: o.ffmpeg,
+    seconds: o.seconds,
+  })
   const ffVersion =
     (await execa(o.ffmpeg, ['-version'], {reject: false})).stdout?.toString().split('\n')[0] ?? ''
   const hash = sha(

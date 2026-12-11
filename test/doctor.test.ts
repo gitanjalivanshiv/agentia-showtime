@@ -26,6 +26,34 @@ const byId = (checks: Awaited<ReturnType<typeof runDoctor>>, id: string) => chec
 const voices = async () => ['Samantha', 'Albert']
 
 describe('doctor', () => {
+  it('fails with install hints when no ffmpeg is found, naming a configured ffmpegPath', async () => {
+    saveConfig(
+      root,
+      configSchema.parse({
+        ...DEFAULT_CONFIG,
+        crtProjectId: 1001,
+        crtJobId: 2001,
+        ffmpegPath: '/opt/ff/ffmpeg',
+      }),
+    )
+    let asked: string | undefined
+    const checks = await runDoctor({
+      root,
+      client: client(),
+      sayVoices: voices,
+      sfOrg: async () => ({ok: true, detail: 'ok'}),
+      ffmpeg: async (configured) => {
+        asked = configured
+        return undefined
+      },
+      env: {},
+    })
+    expect(asked).toBe('/opt/ff/ffmpeg')
+    expect(byId(checks, 'ffmpeg')).toMatchObject({status: 'fail'})
+    expect(byId(checks, 'ffmpeg')?.detail).toContain('/opt/ff/ffmpeg')
+    expect(byId(checks, 'ffmpeg')?.fix).toContain('brew install ffmpeg')
+  })
+
   it('is all green with config, auth, ffmpeg, voice and Slack tokens', async () => {
     saveConfig(root, configSchema.parse({...DEFAULT_CONFIG, crtProjectId: 1001, crtJobId: 2001}))
     fs.writeFileSync(path.join(root, '.env'), 'SLACK_BOT_TOKEN=xoxb-fake\nSLACK_APP_TOKEN=xapp-fake\n')
@@ -35,6 +63,7 @@ describe('doctor', () => {
       sayVoices: voices,
       sfOrg: async () => ({ok: true, detail: 'ok'}),
       slackAuth: async () => ({ok: true, detail: 'connected to Test as showtime'}),
+      ffmpeg: async () => ({path: '/usr/bin/ffmpeg', source: 'PATH', version: '7.1'}),
       env: {},
     })
     expect(checks.filter((c) => c.status !== 'ok')).toEqual([])

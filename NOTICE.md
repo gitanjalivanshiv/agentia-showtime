@@ -13,10 +13,9 @@ Showtime is MIT licensed. It uses these open-source components:
 | [@slack/bolt](https://github.com/slackapi/bolt-js), [@slack/web-api](https://github.com/slackapi/node-slack-sdk) | MIT | Slack Socket Mode and Web API |
 | [@modelcontextprotocol/sdk](https://github.com/modelcontextprotocol/typescript-sdk) | MIT | Showtime's MCP server |
 | [Playwright](https://github.com/microsoft/playwright) | Apache-2.0 | Rendering the HTML video cards to PNG (used for nothing else) |
-| [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) | GPL-3.0-or-later (package) | Downloads an [FFmpeg](https://ffmpeg.org) binary at install time |
 | TypeScript, ESLint, Prettier, Vitest, oclif CLI | Apache-2.0 / MIT | Build and test tooling |
 
-**FFmpeg.** Showtime runs FFmpeg as a separate program (`ffmpeg-static` downloads it when you run `npm install`, or you can set `SHOWTIME_FFMPEG` to your own). The FFmpeg binary is not part of this repository and is not linked into Showtime; its own licence applies to it.
+**FFmpeg.** Showtime runs the [FFmpeg](https://ffmpeg.org) already installed on your system as a separate program (from your PATH, or the absolute `ffmpegPath` in `.showtime/config.json`). Showtime does not bundle, download or link FFmpeg; its own licence applies to it.
 
 **Sample media.** `examples/demo/sample/` and `sample.mp4` come from an invented demo app with fictional data. The narration in `sample.mp4` was produced with the macOS built-in voice. No music is bundled.
 

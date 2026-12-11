@@ -39,14 +39,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Install ffmpeg (Showtime uses the system ffmpeg)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Render the offline demo (silent narration, no credentials)
         run: SHOWTIME_TTS=silent bash examples/demo/try-offline.sh
       - name: Check the video
         run: |
           VIDEO=.showtime-demo/.showtime/shows/US-DEMO-001/video/US-DEMO-001.mp4
           test -s "$VIDEO"
-          FF=$(node -p 'require("ffmpeg-static")')
-          "$FF" -hide_banner -i "$VIDEO" 2>&1 | tee /tmp/probe.txt | grep -E "Duration|Video:|Audio:"
+          ffmpeg -hide_banner -i "$VIDEO" 2>&1 | tee /tmp/probe.txt | grep -E "Duration|Video:|Audio:"
           grep -q "1920x1080" /tmp/probe.txt
           grep -q "Audio:" /tmp/probe.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

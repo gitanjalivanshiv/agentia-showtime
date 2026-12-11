@@ -1,7 +1,5 @@
 import {execa} from 'execa'
 
-import {resolveFfmpeg} from '../util/ffmpeg.js'
-
 /** A text-to-speech provider. `say` is the default (offline, free); others plug in behind the same shape. */
 export interface Tts {
   readonly name: string
@@ -26,11 +24,9 @@ export class SayTts implements Tts {
   }
 }
 
-/** Duration in seconds, read from ffmpeg's banner (ffmpeg-static ships no ffprobe). */
-export async function audioSeconds(file: string, env: NodeJS.ProcessEnv = process.env): Promise<number> {
-  const ff = await resolveFfmpeg(env)
-  if (!ff) throw new Error('ffmpeg not found')
-  const r = await execa(ff.path, ['-hide_banner', '-i', file], {reject: false, timeout: 30_000})
+/** Duration in seconds, read from ffmpeg's banner (so ffprobe is not needed as well). */
+export async function audioSeconds(file: string, ffmpeg: string): Promise<number> {
+  const r = await execa(ffmpeg, ['-hide_banner', '-i', file], {reject: false, timeout: 30_000})
   return parseDuration(String(r.stderr))
 }
 
