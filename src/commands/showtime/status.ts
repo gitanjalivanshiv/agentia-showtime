@@ -1,7 +1,5 @@
-import {Args} from '@oclif/core'
-
 import {projectRoot} from '../../config.js'
-import {ShowtimeCommand} from '../../base-command.js'
+import {optionalStoryArg, ShowtimeCommand} from '../../base-command.js'
 import {isReadableNote, listStories, showStatus, type ShowStatus} from '../../status.js'
 
 export default class StatusCommand extends ShowtimeCommand {
@@ -9,7 +7,7 @@ export default class StatusCommand extends ShowtimeCommand {
   static override description =
     'Where each show is (lifecycle with times), what was decided, and whether Copado has the note.'
   static override args = {
-    story: Args.string({description: 'Story name; omit to list every show', required: false}),
+    story: optionalStoryArg('Story name; omit to list every show'),
   }
 
   async run(): Promise<{shows: ShowStatus[]}> {

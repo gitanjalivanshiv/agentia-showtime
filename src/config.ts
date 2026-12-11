@@ -2,29 +2,46 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {z} from 'zod'
 
+import {SF_ALIAS_RE, SLACK_CHANNEL_RE, SLACK_USER_RE, VOICE_RE} from './security/ids.js'
+
 /** `.showtime/config.json`. Git-ignored: it holds environment names and a CRT project ID. */
 export const configSchema = z.object({
   /** Environment whose arrival of a story starts a show. */
-  uatEnvironment: z.string().min(1),
+  uatEnvironment: z.string().min(1).max(80),
   /** Environment the story is developed in (informational; Showtime never writes there). */
-  devEnvironment: z.string().min(1),
+  devEnvironment: z.string().min(1).max(80),
   crtProjectId: z.number().int().positive(),
   /** CRT job that hosts the generated robot suite ("Showtime Recorder"). */
   crtJobId: z.number().int().positive().optional(),
   /** Salesforce CLI alias of the UAT org. Recording logs in with a one-time link from `sf org open`. */
-  sfAlias: z.string().min(1).default('showtime-uat'),
+  sfAlias: z
+    .string()
+    .regex(SF_ALIAS_RE, 'a Salesforce CLI alias (letters, digits, . _ - @ +)')
+    .default('showtime-uat'),
   slack: z.object({
-    ownersChannel: z.string().min(1),
-    releaseChannel: z.string().min(1),
-    /** Slack member IDs allowed to approve or request changes. Empty or missing means anyone in the channel. */
-    approverIds: z.array(z.string()).optional(),
+    ownersChannel: z.string().regex(SLACK_CHANNEL_RE, 'a Slack channel such as #uat-reviews or a channel ID'),
+    releaseChannel: z.string().regex(SLACK_CHANNEL_RE, 'a Slack channel such as #release or a channel ID'),
+    /** Slack member IDs allowed to approve or request changes. Nobody else can decide (CWE-306). */
+    approverIds: z
+      .array(z.string().regex(SLACK_USER_RE, 'a Slack member ID such as U0123ABCD'))
+      .max(50)
+      .optional(),
+    /** Explicit opt-out: anyone in the channel may decide. Off unless set to true. */
+    allowAnyApprover: z.boolean().optional(),
   }),
   /** Default hint for the AI scriptwriter: exact record names and field labels to use in the demo. */
   scriptHint: z.string().optional(),
   /** Org URL for the "Open in UAT" button, e.g. https://example.my.salesforce.com. Optional. */
-  uatUrl: z.string().url().optional(),
-  voice: z.object({name: z.string().min(1), rate: z.number().int().positive()}),
-  storyPrefix: z.string().min(1).default('Showtime Demo –'),
+  uatUrl: z
+    .string()
+    .url()
+    .refine((u) => u.startsWith('https://'), 'uatUrl must be an https URL')
+    .optional(),
+  voice: z.object({
+    name: z.string().regex(VOICE_RE, 'a macOS voice name such as Samantha'),
+    rate: z.number().int().min(80).max(400),
+  }),
+  storyPrefix: z.string().min(1).max(80).default('Showtime Demo –'),
   /** Absolute path to an ffmpeg binary. Optional: without it, `ffmpeg` is taken from PATH. */
   ffmpegPath: z
     .string()
@@ -32,6 +49,14 @@ export const configSchema = z.object({
     .optional(),
 })
 export type ShowtimeConfig = z.infer<typeof configSchema>
+
+/** Who may approve: the named approvers, or anyone only after the explicit `allowAnyApprover` opt-out. */
+export const mayDecide = (slack: ShowtimeConfig['slack'], userId: string) =>
+  slack.allowAnyApprover === true || (slack.approverIds ?? []).includes(userId)
+
+/** True when the Review Hub has someone who may decide. */
+export const hasApprovers = (slack: ShowtimeConfig['slack']) =>
+  slack.allowAnyApprover === true || (slack.approverIds?.length ?? 0) > 0
 
 export const CONFIG_DIR = '.showtime'
 export const ROOT_POINTER = '.showtime-root'
@@ -79,7 +104,8 @@ export function projectRoot(cwd: string = process.cwd(), env: NodeJS.ProcessEnv 
     const pointer = path.join(dir, ROOT_POINTER)
     if (fs.existsSync(pointer)) {
       const target = fs.readFileSync(pointer, 'utf8').trim()
-      if (target && fs.existsSync(configPath(target))) return target
+      if (target && path.isAbsolute(target) && !target.includes('\0') && fs.existsSync(configPath(target)))
+        return target
     }
     const parent = path.dirname(dir)
     if (parent === dir) return path.resolve(cwd)

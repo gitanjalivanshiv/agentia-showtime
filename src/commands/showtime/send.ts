@@ -1,8 +1,8 @@
-import {Args, Flags} from '@oclif/core'
+import {Flags} from '@oclif/core'
 
 import {createAgentiaClient} from '../../agentia/client.js'
 import {Copado} from '../../agentia/copado.js'
-import {ShowtimeCommand} from '../../base-command.js'
+import {ShowtimeCommand, storyArg} from '../../base-command.js'
 import {loadConfig, projectRoot} from '../../config.js'
 import {PipelineError, sendStory} from '../../pipeline.js'
 import {reviewBlocks, reviewFallback} from '../../review/payloads.js'
@@ -13,7 +13,7 @@ export default class SendCommand extends ShowtimeCommand {
   static override id = 'showtime:send'
   static override description =
     'Post the demo video and the review card (Approve / Request changes) to the business owner in Slack.'
-  static override args = {story: Args.string({description: 'Story name (US-0000036)', required: true})}
+  static override args = {story: storyArg('Story name (US-0000036)')}
   static override flags = {
     'dry-run': Flags.boolean({
       description: 'Print the Slack message instead of sending it. Needs no tokens.',

@@ -48,6 +48,11 @@ export default class Init extends ShowtimeCommand {
       description: 'Salesforce CLI alias of the UAT org',
       default: DEFAULT_CONFIG.sfAlias,
     }),
+    approver: Flags.string({
+      description:
+        'Slack member ID of a business owner who may approve (repeat for several). Without one, nobody can approve.',
+      multiple: true,
+    }),
     voice: Flags.string({description: 'macOS `say` voice', default: DEFAULT_CONFIG.voice.name}),
     rate: Flags.integer({description: 'Speech rate in words per minute', default: DEFAULT_CONFIG.voice.rate}),
     'no-skill': Flags.boolean({description: 'Do not install the Agent Skill into .agents/skills'}),
@@ -94,16 +99,26 @@ export default class Init extends ShowtimeCommand {
       }
     }
 
-    const config = configSchema.parse({
+    const parsed = configSchema.safeParse({
       uatEnvironment: flags['uat-environment'],
       devEnvironment: flags['dev-environment'],
       crtProjectId,
       crtJobId,
       sfAlias: flags['sf-alias'],
-      slack: {ownersChannel: flags['owners-channel'], releaseChannel: flags['release-channel']},
+      slack: {
+        ownersChannel: flags['owners-channel'],
+        releaseChannel: flags['release-channel'],
+        ...(flags.approver?.length ? {approverIds: flags.approver} : {}),
+      },
       voice: {name: flags.voice, rate: flags.rate},
       storyPrefix: DEFAULT_CONFIG.storyPrefix,
     })
+    if (!parsed.success)
+      this.error(
+        `Invalid option: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
+        {exit: 1},
+      )
+    const config = parsed.data
 
     const keys = envKeys(root)
     const missingEnv = ['SLACK_BOT_TOKEN', 'SLACK_APP_TOKEN'].filter((k) => !keys.has(k) && !process.env[k])

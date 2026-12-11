@@ -5,6 +5,7 @@ import path from 'node:path'
 import {execa} from 'execa'
 
 import {type Clip, narrate} from '../narrate/narrate.js'
+import {redactSecrets, sanitizeForLog} from '../security/index.js'
 import type {Tts} from '../narrate/tts.js'
 import type {Recording} from '../record/record.js'
 import {showDir} from '../script/files.js'
@@ -64,8 +65,11 @@ function loadRecording(root: string, story: string): {dir: string; rec: Recordin
 }
 
 async function ff(bin: string, args: string[]) {
-  const r = await execa(bin, args, {reject: false, timeout: 10 * 60_000})
-  if (r.failed) throw new Error(`ffmpeg failed: ${String(r.stderr).split('\n').slice(-6).join(' | ')}`)
+  const r = await execa(bin, args, {reject: false, timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024})
+  if (r.failed)
+    throw new Error(
+      `ffmpeg failed: ${redactSecrets(sanitizeForLog(String(r.stderr).split('\n').slice(-6).join(' | '), 600))}`,
+    )
 }
 
 /**
@@ -118,7 +122,9 @@ export async function renderShow(o: RenderOptions): Promise<RenderResult> {
     seconds: o.seconds,
   })
   const ffVersion =
-    (await execa(o.ffmpeg, ['-version'], {reject: false})).stdout?.toString().split('\n')[0] ?? ''
+    (await execa(o.ffmpeg, ['-version'], {reject: false, timeout: 15_000, maxBuffer: 1024 * 1024})).stdout
+      ?.toString()
+      .split('\n')[0] ?? ''
   const hash = sha(
     RENDER_VERSION,
     JSON.stringify(o.script),

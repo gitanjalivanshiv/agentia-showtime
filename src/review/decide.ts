@@ -18,7 +18,8 @@ export interface DecideDeps {
   gateway: SlackGateway
   copado: Pick<Copado, 'appendStoryNote'>
   info: (story: string) => ReviewInfo
-  approverIds?: string[]
+  /** Who may decide (fail closed): see `mayDecide` in config.ts. */
+  mayDecide: (userId: string) => boolean
   now?: () => Date
   /** Waits between lock retries; injectable for tests. */
   sleep?: (ms: number) => Promise<void>
@@ -74,7 +75,7 @@ export async function applyDecision(deps: DecideDeps, input: DecideInput): Promi
   if (show.state !== 'sent') {
     return existing ? {status: 'already-decided', decision: existing} : {status: 'not-sent'}
   }
-  if (deps.approverIds?.length && !deps.approverIds.includes(input.userId)) return {status: 'not-allowed'}
+  if (!deps.mayDecide(input.userId)) return {status: 'not-allowed'}
 
   const at = now()
   const by = await deps.gateway.displayName(input.userId)

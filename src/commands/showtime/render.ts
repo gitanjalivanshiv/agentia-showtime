@@ -1,10 +1,10 @@
 import path from 'node:path'
 
-import {Args, Flags} from '@oclif/core'
+import {Flags} from '@oclif/core'
 
 import {createAgentiaClient} from '../../agentia/client.js'
 import {Copado} from '../../agentia/copado.js'
-import {ShowtimeCommand} from '../../base-command.js'
+import {ShowtimeCommand, storyArg} from '../../base-command.js'
 import {loadConfig, projectRoot} from '../../config.js'
 import type {RenderResult} from '../../edit/render.js'
 import {PipelineError, renderStory} from '../../pipeline.js'
@@ -13,7 +13,7 @@ export default class RenderCommand extends ShowtimeCommand {
   static override id = 'showtime:render'
   static override description =
     'Narrate the script and build the demo video (1080p MP4 plus a small preview) from the recorded screens.'
-  static override args = {story: Args.string({description: 'Story name (US-0000036)', required: true})}
+  static override args = {story: storyArg('Story name (US-0000036)')}
   static override flags = {
     stills: Flags.boolean({
       description: 'Only write review stills (title, end and one per step); no narration or video',

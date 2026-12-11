@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import {CONFIG_DIR} from './config.js'
 import {loadReview, loadDecision, type DecisionRecord} from './review/store.js'
+import {isStoryName} from './security/index.js'
 import {loadShow, type Show} from './store/lifecycle.js'
 
 /**
@@ -52,7 +53,7 @@ export function listStories(root: string): string[] {
   return fs.existsSync(dir)
     ? fs
         .readdirSync(dir)
-        .filter((d) => fs.statSync(path.join(dir, d)).isDirectory())
+        .filter((d) => isStoryName(d) && fs.lstatSync(path.join(dir, d)).isDirectory())
         .sort()
     : []
 }

@@ -1,5 +1,7 @@
 import {execa} from 'execa'
 
+import {redactSecrets, sanitizeForLog} from '../security/index.js'
+
 /** A text-to-speech provider. `say` is the default (offline, free); others plug in behind the same shape. */
 export interface Tts {
   readonly name: string
@@ -18,15 +20,22 @@ export class SayTts implements Tts {
     const r = await execa('say', ['-v', this.voice, '-r', String(this.rate), '-o', file, '--', text], {
       reject: false,
       timeout: 60_000,
+      maxBuffer: 1024 * 1024,
     })
     if (r.failed)
-      throw new Error(`\`say\` failed for voice "${this.voice}": ${String(r.stderr).slice(0, 200)}`)
+      throw new Error(
+        `\`say\` failed for voice "${sanitizeForLog(this.voice, 64)}": ${redactSecrets(sanitizeForLog(r.stderr, 200))}`,
+      )
   }
 }
 
 /** Duration in seconds, read from ffmpeg's banner (so ffprobe is not needed as well). */
 export async function audioSeconds(file: string, ffmpeg: string): Promise<number> {
-  const r = await execa(ffmpeg, ['-hide_banner', '-i', file], {reject: false, timeout: 30_000})
+  const r = await execa(ffmpeg, ['-hide_banner', '-i', file], {
+    reject: false,
+    timeout: 30_000,
+    maxBuffer: 1024 * 1024,
+  })
   return parseDuration(String(r.stderr))
 }
 
@@ -63,9 +72,10 @@ export class SilentTts implements Tts {
         'aiff',
         file,
       ],
-      {reject: false, timeout: 30_000},
+      {reject: false, timeout: 30_000, maxBuffer: 1024 * 1024},
     )
-    if (r.failed) throw new Error(`Could not make silent audio: ${String(r.stderr).slice(0, 200)}`)
+    if (r.failed)
+      throw new Error(`Could not make silent audio: ${redactSecrets(sanitizeForLog(r.stderr, 200))}`)
   }
 }
 
@@ -73,7 +83,9 @@ export class SilentTts implements Tts {
 export const speechSeconds = (text: string) => (text.trim().split(/\s+/).filter(Boolean).length / 160) * 60
 
 export async function sayAvailable(): Promise<boolean> {
-  const r = await execa('say', ['-v', '?'], {reject: false, timeout: 15_000}).catch(() => undefined)
+  const r = await execa('say', ['-v', '?'], {reject: false, timeout: 15_000, maxBuffer: 1024 * 1024}).catch(
+    () => undefined,
+  )
   return Boolean(r && !r.failed)
 }
 

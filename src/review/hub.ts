@@ -1,7 +1,8 @@
 import bolt from '@slack/bolt'
 
 import type {Copado} from '../agentia/copado.js'
-import type {ShowtimeConfig} from '../config.js'
+import {mayDecide, type ShowtimeConfig} from '../config.js'
+import {isStoryName, sanitizeForLog} from '../security/index.js'
 import {readScript} from '../script/files.js'
 import {applyDecision, type DecideDeps, type DecideOutcome} from './decide.js'
 import {ACTIONS, feedbackModal, MODAL_ID, type ReviewInfo} from './payloads.js'
@@ -59,22 +60,27 @@ export async function startHub(o: HubOptions): Promise<Hub> {
     gateway,
     copado: o.copado,
     info,
-    approverIds: o.config.slack.approverIds,
+    mayDecide: (user) => mayDecide(o.config.slack, user),
   }
 
   const reply = async (channel: string | undefined, user: string, out: DecideOutcome) => {
     if (out.status !== 'recorded' && channel)
       await gateway.postEphemeral({channel, user, text: REPLY[out.status]})
   }
-  const allowed = (user: string) =>
-    !o.config.slack.approverIds?.length || o.config.slack.approverIds.includes(user)
+  const allowed = (user: string) => mayDecide(o.config.slack, user)
+  /** Story from a button value or modal metadata: Slack signs the payload, but the value is still checked. */
+  const storyFrom = (value: unknown): string | undefined => {
+    if (isStoryName(value)) return value
+    o.log(`ignored a click with an invalid story value: ${sanitizeForLog(value, 80)}`)
+    return undefined
+  }
 
   app.action(ACTIONS.approve, async ({ack, body}) => {
     await ack()
     const b = body as unknown as ClickBody
-    const story = b.actions?.[0]?.value
+    const story = storyFrom(b.actions?.[0]?.value)
     if (!story) return
-    o.log(`approve ${story}`)
+    o.log(`approve ${story} by ${sanitizeForLog(b.user.id, 40)}`)
     await reply(
       b.channel?.id,
       b.user.id,
@@ -84,7 +90,7 @@ export async function startHub(o: HubOptions): Promise<Hub> {
 
   app.action(ACTIONS.changes, async ({ack, body}) => {
     const b = body as unknown as ClickBody
-    const story = b.actions?.[0]?.value
+    const story = storyFrom(b.actions?.[0]?.value)
     if (!story || !b.trigger_id) return void (await ack())
     if (!allowed(b.user.id) && b.channel) {
       await ack()
@@ -95,7 +101,7 @@ export async function startHub(o: HubOptions): Promise<Hub> {
     try {
       await Promise.all([ack(), gateway.openModal({triggerId: b.trigger_id, view})])
     } catch (e) {
-      o.log(`could not open the modal: ${e instanceof Error ? e.message : String(e)}`)
+      o.log(`could not open the modal: ${sanitizeForLog(e instanceof Error ? e.message : String(e))}`)
       if (b.channel)
         await gateway.postEphemeral({
           channel: b.channel.id,
@@ -113,9 +119,10 @@ export async function startHub(o: HubOptions): Promise<Hub> {
   app.view(MODAL_ID, async ({ack, body}) => {
     await ack()
     const b = body as unknown as ViewBody
-    const story = b.view.private_metadata
-    const comment = b.view.state.values.comment_block?.comment?.value?.trim() ?? ''
-    o.log(`changes requested ${story}`)
+    const story = storyFrom(b.view.private_metadata)
+    if (!story) return
+    const comment = (b.view.state.values.comment_block?.comment?.value?.trim() ?? '').slice(0, 1500)
+    o.log(`changes requested ${story} by ${sanitizeForLog(b.user.id, 40)}`)
     const out = await applyDecision(deps, {
       story,
       kind: 'changes_requested',

@@ -5,6 +5,7 @@ import {z} from 'zod'
 
 import {CONFIG_DIR} from '../config.js'
 import {showDir} from '../script/files.js'
+import {assertStoryName, escapeMarkdown, safeJoin, sanitizeForLog} from '../security/index.js'
 
 /** Where the review card lives in Slack, so a click can update it. */
 const reviewSchema = z.object({
@@ -33,7 +34,7 @@ const decisionSchema = z.object({
 })
 export type DecisionRecord = z.infer<typeof decisionSchema>
 
-const file = (root: string, story: string, name: string) => path.join(showDir(root, story), name)
+const file = (root: string, story: string, name: string) => safeJoin(showDir(root, story), name)
 
 export function saveReview(root: string, r: ReviewRecord): void {
   fs.mkdirSync(showDir(root, r.story), {recursive: true})
@@ -54,17 +55,24 @@ export function loadDecision(root: string, story: string): DecisionRecord | unde
   return fs.existsSync(f) ? decisionSchema.parse(JSON.parse(fs.readFileSync(f, 'utf8'))) : undefined
 }
 
+/** `.showtime/feedback/<story>.md`, confined to the feedback folder. */
 export const feedbackPath = (root: string, story: string) =>
-  path.join(root, CONFIG_DIR, 'feedback', `${story}.md`)
+  safeJoin(path.join(root, CONFIG_DIR, 'feedback'), `${assertStoryName(story)}.md`)
+
+/** Largest feedback file returned to an agent. */
+export const MAX_FEEDBACK_BYTES = 256 * 1024
 
 /** What the developer's AI agent reads. Newest entry last. */
 export function appendFeedback(root: string, d: DecisionRecord, feature: string): string {
   const f = feedbackPath(root, d.story)
   fs.mkdirSync(path.dirname(f), {recursive: true})
-  const head = fs.existsSync(f) ? '' : `# Business feedback for ${d.story}: ${feature}\n\n`
-  fs.appendFileSync(
-    f,
-    `${head}## ${d.at} · changes requested by ${d.by}\n\n${d.comment ?? '(no comment)'}\n\n`,
-  )
+  const head = fs.existsSync(f) ? '' : `# Business feedback for ${d.story}: ${escapeMarkdown(feature)}\n\n`
+  // The comment is quoted line by line, so it cannot start a new heading or forge another entry.
+  const quoted = (d.comment ?? '(no comment)')
+    .slice(0, 1500)
+    .split(/\r?\n/)
+    .map((l) => `> ${sanitizeForLog(l, 1500)}`)
+    .join('\n')
+  fs.appendFileSync(f, `${head}## ${d.at} · changes requested by ${escapeMarkdown(d.by)}\n\n${quoted}\n\n`)
   return f
 }

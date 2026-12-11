@@ -1,7 +1,7 @@
 import {ShowtimeCommand} from '../../base-command.js'
 import {createAgentiaClient} from '../../agentia/client.js'
 import {Copado} from '../../agentia/copado.js'
-import {loadConfig, projectRoot} from '../../config.js'
+import {hasApprovers, loadConfig, projectRoot} from '../../config.js'
 import {loadDotEnv} from '../../env.js'
 import {startHub} from '../../review/hub.js'
 
@@ -15,6 +15,11 @@ export default class ServeCommand extends ShowtimeCommand {
     const root = projectRoot()
     const loaded = loadConfig(root)
     if (!loaded.ok) this.error(`${loaded.message}. Run \`agentia showtime init\` first.`, {exit: 1})
+    if (!hasApprovers(loaded.config.slack))
+      this.error(
+        'No approvers are configured, so nobody could approve. Add your business owners\' Slack member IDs to "slack.approverIds" in .showtime/config.json (Slack profile → ⋮ → Copy member ID), or set "slack.allowAnyApprover": true to let anyone in the channel decide.',
+        {exit: 1},
+      )
     loadDotEnv(root)
     const botToken = process.env.SLACK_BOT_TOKEN
     const appToken = process.env.SLACK_APP_TOKEN

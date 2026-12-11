@@ -4,6 +4,7 @@ import path from 'node:path'
 import {z} from 'zod'
 
 import {showDir} from '../script/files.js'
+import {safeJoin} from '../security/index.js'
 
 /** detected → scripted → recorded → narrated → rendered → sent → approved | changes_requested → announced */
 export const STATES = [
@@ -42,7 +43,7 @@ const showSchema = z.object({
 })
 export type Show = z.infer<typeof showSchema>
 
-const showFile = (root: string, story: string) => path.join(showDir(root, story), 'show.json')
+const showFile = (root: string, story: string) => safeJoin(showDir(root, story), 'show.json')
 
 export function loadShow(root: string, story: string): Show | undefined {
   const file = showFile(root, story)

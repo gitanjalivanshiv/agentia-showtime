@@ -3,6 +3,13 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 import {ROOT_POINTER} from './config.js'
+import {hasSymlinkBetween} from './security/index.js'
+
+/** Refuses to delete or write through a symlink: the target folder is chosen on the command line. */
+function refuseSymlink(project: string, target: string): void {
+  if (hasSymlinkBetween(path.resolve(project), target))
+    throw new Error(`Refusing to write ${target}: it, or a folder on the way, is a symlink.`)
+}
 
 export type SkillTarget = 'agents' | 'claude' | 'cursor'
 
@@ -17,7 +24,9 @@ export function installSkill(
 ): string {
   if (!fs.existsSync(path.join(source, 'SKILL.md')))
     throw new Error(`The Showtime skill was not found at ${source}.`)
-  const dest = path.join(project, `.${target}`, 'skills', 'showtime')
+  if (!['agents', 'claude', 'cursor'].includes(target)) throw new Error(`Unknown skills folder: ${target}`)
+  const dest = path.join(path.resolve(project), `.${target}`, 'skills', 'showtime')
+  refuseSymlink(project, dest)
   fs.rmSync(dest, {recursive: true, force: true})
   fs.cpSync(source, dest, {recursive: true})
   return dest
@@ -39,7 +48,8 @@ export const instructionFile = (target: SkillTarget) => (target === 'claude' ? '
 
 /** Adds or refreshes the managed block between its markers. Everything else in the file is left alone. */
 export function updateInstructions(project: string, target: SkillTarget): string {
-  const file = path.join(project, instructionFile(target))
+  const file = path.join(path.resolve(project), instructionFile(target))
+  refuseSymlink(project, file)
   const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
   const start = current.indexOf(START)
   const end = current.indexOf(END)
@@ -54,7 +64,8 @@ export function updateInstructions(project: string, target: SkillTarget): string
 /** Points a developer's repo at the folder that holds Showtime's state. A no-op when they are the same folder. */
 export function writeRootPointer(project: string, showtimeRoot: string): string | undefined {
   if (path.resolve(project) === path.resolve(showtimeRoot)) return undefined
-  const file = path.join(project, ROOT_POINTER)
+  const file = path.join(path.resolve(project), ROOT_POINTER)
+  refuseSymlink(project, file)
   fs.writeFileSync(file, `${path.resolve(showtimeRoot)}\n`)
   return file
 }

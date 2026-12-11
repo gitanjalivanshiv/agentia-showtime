@@ -1,3 +1,4 @@
+import {sanitizeForLog} from '../security/index.js'
 import type {DecisionKind} from './payloads.js'
 
 const START = '[Showtime review '
@@ -13,13 +14,19 @@ export interface NoteInfo {
   videoUrl?: string
 }
 
+/** One line, and no text that could open or close a Showtime block (so a name or comment cannot forge a decision). */
+const field = (s: string, max: number) =>
+  sanitizeForLog(s, max)
+    .replace(/\[\/?Showtime review/gi, '(Showtime review')
+    .replace(/^\s*Decision:/i, 'Decision -')
+
 export function formatNote(i: NoteInfo): string {
   const stamp = `${i.at.toISOString().slice(0, 16).replace('T', ' ')} UTC`
   return [
     `${START}${stamp}]`,
     `Decision: ${i.kind === 'approved' ? 'APPROVED' : 'CHANGES REQUESTED'}`,
-    `By: ${i.by}`,
-    ...(i.comment ? [`Comment: ${i.comment.replace(/\s+/g, ' ').trim()}`] : []),
+    `By: ${field(i.by, 120)}`,
+    ...(i.comment ? [`Comment: ${field(i.comment.replace(/\s+/g, ' ').trim(), 1500)}`] : []),
     ...(i.videoUrl ? [`Video: ${i.videoUrl}`] : []),
     END,
   ].join('\n')

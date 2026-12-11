@@ -1,14 +1,23 @@
 import {execa} from 'execa'
 
+import {overrideBin, SF_ALIAS_RE} from '../security/index.js'
+
+const sfBin = (env: NodeJS.ProcessEnv) => overrideBin('SHOWTIME_SF_BIN', env) ?? 'sf'
+const checkAlias = (alias: string) => {
+  if (!SF_ALIAS_RE.test(alias)) throw new Error('The Salesforce CLI alias in the config is not valid.')
+  return alias
+}
+
 /**
  * One-time login link for the UAT org from the Salesforce CLI (`sf org open --url-only`).
  * The link carries a session, so treat it like a password: it goes to the robot as a CRT variable and
  * nowhere else. Errors never include it. The user authorizes the org once with `sf org login web`.
  */
 export async function getFrontdoorUrl(alias: string, env: NodeJS.ProcessEnv = process.env): Promise<string> {
-  const r = await execa(env.SHOWTIME_SF_BIN ?? 'sf', ['org', 'open', '-o', alias, '--url-only', '--json'], {
+  const r = await execa(sfBin(env), ['org', 'open', '-o', checkAlias(alias), '--url-only', '--json'], {
     reject: false,
     timeout: 60_000,
+    maxBuffer: 1024 * 1024,
     env: {NO_COLOR: '1', FORCE_COLOR: '0'},
   })
   let url: string | undefined
@@ -31,9 +40,11 @@ export async function checkSfOrg(
   alias: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ok: boolean; detail: string}> {
-  const r = await execa(env.SHOWTIME_SF_BIN ?? 'sf', ['org', 'display', '-o', alias, '--json'], {
+  if (!SF_ALIAS_RE.test(alias)) return {ok: false, detail: 'the sfAlias in the config is not valid'}
+  const r = await execa(sfBin(env), ['org', 'display', '-o', alias, '--json'], {
     reject: false,
     timeout: 60_000,
+    maxBuffer: 1024 * 1024,
     env: {NO_COLOR: '1', FORCE_COLOR: '0'},
   })
   try {

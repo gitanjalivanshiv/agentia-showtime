@@ -6,6 +6,7 @@ import type {ShowtimeConfig} from './config.js'
 import {LockBusyError} from './lock.js'
 import {PipelineError, runPipeline, type Stages} from './pipeline.js'
 import {loadDecision} from './review/store.js'
+import {isStoryName} from './security/index.js'
 import {showDir} from './script/files.js'
 import {loadShow} from './store/lifecycle.js'
 
@@ -43,6 +44,8 @@ export async function findCandidates(
   const out: Candidate[] = []
   for (const story of stories) {
     if (!story.title.startsWith(config.storyPrefix)) continue
+    // A Copado record name becomes a folder name: anything outside the allowlist is skipped, never used.
+    if (!isStoryName(story.name)) continue
     if (story.sourceEnvironmentName !== config.uatEnvironment) continue
     if ((readFailure(root, story.name)?.attempts ?? 0) >= MAX_ATTEMPTS) continue
     const state = loadShow(root, story.name)?.state

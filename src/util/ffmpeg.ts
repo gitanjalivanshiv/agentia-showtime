@@ -3,6 +3,8 @@ import path from 'node:path'
 
 import {execa} from 'execa'
 
+import {overrideBin} from '../security/index.js'
+
 export interface FfmpegInfo {
   path: string
   source: 'SHOWTIME_FFMPEG' | 'config' | 'PATH'
@@ -38,7 +40,8 @@ export async function resolveFfmpeg(
 ): Promise<FfmpegInfo | undefined> {
   const env = o.env ?? process.env
   const candidates: Array<Omit<FfmpegInfo, 'version'>> = []
-  if (env.SHOWTIME_FFMPEG) candidates.push({path: env.SHOWTIME_FFMPEG, source: 'SHOWTIME_FFMPEG'})
+  const override = overrideBin('SHOWTIME_FFMPEG', env)
+  if (override) candidates.push({path: override, source: 'SHOWTIME_FFMPEG'})
   if (o.configured && usableFile(o.configured)) candidates.push({path: o.configured, source: 'config'})
   candidates.push({path: 'ffmpeg', source: 'PATH'})
   for (const c of candidates) {

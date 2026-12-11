@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import type {DemoScript} from '../script/schema.js'
 import {showDir} from '../script/files.js'
+import {escapeSlackMrkdwn, safeJoin} from '../security/index.js'
 import {transition} from '../store/lifecycle.js'
 import {reviewBlocks, reviewFallback, type ReviewInfo} from './payloads.js'
 import type {SlackGateway} from './slack.js'
@@ -27,9 +28,9 @@ export const reviewInfo = (script: DemoScript, seconds: number, uatUrl?: string)
 })
 
 export function renderedVideo(root: string, story: string): {mp4: string; seconds: number} {
-  const dir = path.join(showDir(root, story), 'video')
-  const mp4 = path.join(dir, `${story}.mp4`)
-  const meta = path.join(dir, 'render.json')
+  const dir = safeJoin(showDir(root, story), 'video')
+  const mp4 = safeJoin(dir, `${story}.mp4`)
+  const meta = safeJoin(dir, 'render.json')
   if (!fs.existsSync(mp4) || !fs.existsSync(meta))
     throw new Error(`No video for ${story}. Run \`agentia showtime render ${story}\` first.`)
   return {mp4, seconds: (JSON.parse(fs.readFileSync(meta, 'utf8')) as {seconds: number}).seconds}
@@ -59,7 +60,7 @@ export async function sendReview(o: SendOptions): Promise<ReviewRecord> {
     channel,
     file: mp4,
     title: `${o.script.feature} (${story})`,
-    comment: `🎬 ${o.script.feature}: a ${Math.round(seconds)}-second demo`,
+    comment: `🎬 ${escapeSlackMrkdwn(o.script.feature)}: a ${Math.round(seconds)}-second demo`,
   })
   const posted = await o.gateway.postMessage({
     channel,

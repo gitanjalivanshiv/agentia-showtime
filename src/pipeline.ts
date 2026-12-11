@@ -13,6 +13,7 @@ import {waitForDeployment} from './record/deployment.js'
 import {getFrontdoorUrl} from './record/frontdoor.js'
 import {type Recording, recordShow} from './record/record.js'
 import {withOrgLock} from './lock.js'
+import {assertStoryName, overrideSlackApiUrl, safeJoin} from './security/index.js'
 import {sendReview} from './review/send.js'
 import {WebGateway, type SlackGateway, type WebClientLike} from './review/slack.js'
 import {readScript, scriptPath, writeScript} from './script/files.js'
@@ -34,6 +35,9 @@ const BUNDLED_FALLBACK = path.resolve(
   '../examples/demo/script.fallback.yaml',
 )
 
+/** Longest hint passed to Copado AI. */
+export const MAX_HINT_CHARS = 1000
+
 /** Hint for the AI: `--hint`, else `.showtime/hints/<story>.txt`, else the config's `scriptHint`. */
 export function resolveHint(
   root: string,
@@ -41,9 +45,9 @@ export function resolveHint(
   story: string,
   flag?: string,
 ): string | undefined {
-  if (flag) return flag
-  const file = path.join(root, '.showtime', 'hints', `${story}.txt`)
-  if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8').trim() || undefined
+  if (flag) return flag.slice(0, MAX_HINT_CHARS)
+  const file = safeJoin(path.join(root, '.showtime', 'hints'), `${assertStoryName(story)}.txt`)
+  if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8').slice(0, MAX_HINT_CHARS).trim() || undefined
   return config.scriptHint
 }
 
@@ -98,7 +102,10 @@ export async function scriptStory(
     const file = o.fallback ?? (fs.existsSync(BUNDLED_FALLBACK) ? BUNDLED_FALLBACK : undefined)
     if (!file)
       throw new PipelineError('script', 'No usable AI script and no fallback file. Pass --fallback <file>.')
-    const fb = parseScriptYaml(fs.readFileSync(file, 'utf8'), 'fallback')
+    const resolved = path.resolve(file)
+    if (!fs.statSync(resolved).isFile() || fs.statSync(resolved).size > 256 * 1024)
+      throw new PipelineError('script', `The fallback script must be a file of at most 256 KB: ${resolved}`)
+    const fb = parseScriptYaml(fs.readFileSync(resolved, 'utf8'), 'fallback')
     // The bundled fallback only fits its own story; any other story needs the user's own file.
     if (!o.fallback && fb.story.title !== story.title) {
       throw new PipelineError(
@@ -182,9 +189,9 @@ export function slackGateway(root: string): SlackGateway {
       'send',
       'SLACK_BOT_TOKEN is not set. Follow docs/slack-setup.md, then add it to .env.',
     )
-  // SLACK_API_URL points the client at a stand-in server (rehearsals, tests). Unset, it is Slack.
+  // SLACK_API_URL points the client at a stand-in server (rehearsals, tests), only when allowed. Unset, it is Slack.
   return new WebGateway(
-    new WebClient(token, {slackApiUrl: process.env.SLACK_API_URL}) as unknown as WebClientLike,
+    new WebClient(token, {slackApiUrl: overrideSlackApiUrl()}) as unknown as WebClientLike,
   )
 }
 

@@ -1,4 +1,5 @@
 import type {DemoScript} from '../script/schema.js'
+import {escapeHtml} from '../security/index.js'
 
 /**
  * HTML for the video cards, rendered to PNG by Playwright. One accent colour, readable system font,
@@ -11,8 +12,8 @@ export const H = 1080
 export const WINDOW = {x: 140, y: 64, w: 1640, h: 848}
 export const ACCENT = '#818cf8'
 
-export const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+/** Every value placed in a card goes through the shared HTML escaper (story titles, captions, AI text). */
+export const esc = escapeHtml
 
 const BASE_CSS = `
 *{box-sizing:border-box;margin:0;padding:0}

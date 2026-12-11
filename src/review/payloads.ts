@@ -1,4 +1,9 @@
-/** Slack Block Kit payload builders. Pure functions: the same input always gives the same JSON. */
+/**
+ * Slack Block Kit payload builders. Pure functions: the same input always gives the same JSON.
+ * Every value from Copado, the AI script, Slack users or comments goes through `m()` before it reaches mrkdwn,
+ * so `<!channel>`, `<@U…>` and `<https://…|label>` in that text render as plain text (CWE-116).
+ */
+import {escapeSlackMrkdwn as m} from '../security/index.js'
 
 export type Block = Record<string, unknown>
 
@@ -17,7 +22,9 @@ export interface ReviewInfo {
   uatUrl?: string
 }
 
-const bullets = (items: string[]) => items.map((i) => `• ${i}`).join('\n')
+const bullets = (items: string[]) => items.map((i) => `• ${m(i)}`).join('\n')
+/** A link target for `<url|label>`: https only, and nothing that could close the link early. */
+const safeLink = (url?: string) => (url && /^https:\/\/[^\s<>|]+$/.test(url) ? url : undefined)
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 
 /** Slack renders `<!date>` in the reader's own time zone; the fallback text covers old clients. */
@@ -52,7 +59,7 @@ export function reviewBlocks(i: ReviewInfo): Block[] {
   }
   return [
     {type: 'header', text: {type: 'plain_text', text: '🎬 Your feature is ready to review', emoji: true}},
-    {type: 'section', text: {type: 'mrkdwn', text: `*${clip(i.feature, 120)}*\n${i.story}`}},
+    {type: 'section', text: {type: 'mrkdwn', text: `*${m(clip(i.feature, 120))}*\n${m(i.story)}`}},
     {type: 'section', text: {type: 'mrkdwn', text: `*What to check*\n${bullets(i.summary)}`}},
     {
       type: 'context',
@@ -67,7 +74,8 @@ export function reviewBlocks(i: ReviewInfo): Block[] {
   ]
 }
 
-export const reviewFallback = (i: ReviewInfo) => `Your feature is ready to review: ${i.feature} (${i.story})`
+export const reviewFallback = (i: ReviewInfo) =>
+  `Your feature is ready to review: ${m(i.feature)} (${m(i.story)})`
 
 export type DecisionKind = 'approved' | 'changes_requested'
 export interface DecidedInfo extends ReviewInfo {
@@ -81,8 +89,8 @@ export interface DecidedInfo extends ReviewInfo {
 export function decidedBlocks(i: DecidedInfo): Block[] {
   const outcome =
     i.kind === 'approved'
-      ? `✅ *Approved* by ${i.by} at ${slackTime(i.at)}`
-      : `✏️ *Changes requested* by ${i.by} at ${slackTime(i.at)}${i.comment ? `\n> ${clip(i.comment.replace(/\n/g, '\n> '), 600)}` : ''}`
+      ? `✅ *Approved* by ${m(i.by)} at ${slackTime(i.at)}`
+      : `✏️ *Changes requested* by ${m(i.by)} at ${slackTime(i.at)}${i.comment ? `\n> ${m(clip(i.comment, 600)).replace(/\n/g, '\n> ')}` : ''}`
   return [
     ...reviewBlocks(i).filter((b) => b.type !== 'actions'),
     {type: 'divider'},
@@ -91,7 +99,9 @@ export function decidedBlocks(i: DecidedInfo): Block[] {
 }
 
 export const decidedFallback = (i: DecidedInfo) =>
-  i.kind === 'approved' ? `Approved by ${i.by}: ${i.feature}` : `Changes requested by ${i.by}: ${i.feature}`
+  i.kind === 'approved'
+    ? `Approved by ${m(i.by)}: ${m(i.feature)}`
+    : `Changes requested by ${m(i.by)}: ${m(i.feature)}`
 
 export interface ReleaseInfo {
   story: string
@@ -108,10 +118,10 @@ export function releaseBlocks(i: ReleaseInfo): Block[] {
       type: 'section',
       text: {
         type: 'mrkdwn',
-        text: `*${clip(i.feature, 120)}*\n${i.story}${i.videoUrl ? `\n<${i.videoUrl}|▶️ Watch the demo>` : ''}`,
+        text: `*${m(clip(i.feature, 120))}*\n${m(i.story)}${safeLink(i.videoUrl) ? `\n<${safeLink(i.videoUrl)}|▶️ Watch the demo>` : ''}`,
       },
     },
-    {type: 'context', elements: [{type: 'mrkdwn', text: `Approved by ${i.by} at ${slackTime(i.at)}`}]},
+    {type: 'context', elements: [{type: 'mrkdwn', text: `Approved by ${m(i.by)} at ${slackTime(i.at)}`}]},
     {
       type: 'section',
       text: {
@@ -123,7 +133,7 @@ export function releaseBlocks(i: ReleaseInfo): Block[] {
 }
 
 export const releaseFallback = (i: ReleaseInfo) =>
-  `Approved for release: ${i.feature} (${i.story}), approved by ${i.by}`
+  `Approved for release: ${m(i.feature)} (${m(i.story)}), approved by ${m(i.by)}`
 
 export function feedbackModal(story: string, feature: string): Record<string, unknown> {
   return {
@@ -134,7 +144,7 @@ export function feedbackModal(story: string, feature: string): Record<string, un
     submit: {type: 'plain_text', text: 'Send to the team'},
     close: {type: 'plain_text', text: 'Cancel'},
     blocks: [
-      {type: 'section', text: {type: 'mrkdwn', text: `*${clip(feature, 120)}*\n${story}`}},
+      {type: 'section', text: {type: 'mrkdwn', text: `*${m(clip(feature, 120))}*\n${m(story)}`}},
       {
         type: 'input',
         block_id: 'comment_block',

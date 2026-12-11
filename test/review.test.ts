@@ -4,6 +4,7 @@ import path from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
+import {hasApprovers, mayDecide} from '../src/config.js'
 import {loadDotEnv} from '../src/env.js'
 import {applyDecision, writeBack} from '../src/review/decide.js'
 import {formatNote, mergeNote, FIELD_LIMIT} from '../src/review/note.js'
@@ -32,6 +33,8 @@ const script = {
 }
 const info = reviewInfo(script, 64.9, 'https://example.my.salesforce.com')
 const AT = new Date('2026-10-09T14:32:00Z')
+
+const slack = {ownersChannel: '#uat-reviews', releaseChannel: '#release'}
 
 describe('Block Kit payloads', () => {
   it('review card', () => expect(reviewBlocks(info)).toMatchSnapshot())
@@ -157,6 +160,7 @@ describe('send and decide (fake Slack and Copado)', () => {
         now: () => new Date('2026-10-09T14:40:00Z'),
         sleep: async () => {},
         env,
+        mayDecide: (u: string) => ['U1', 'UBOSS'].includes(u),
         ...extra,
       },
     }
@@ -226,9 +230,17 @@ describe('send and decide (fake Slack and Copado)', () => {
     expect(gateway.of('updateMessage')).toHaveLength(1)
   })
 
+  it('fails closed: with no approvers configured nobody can decide, unless anyone is explicitly allowed', () => {
+    expect(mayDecide(slack, 'U1')).toBe(false)
+    expect(hasApprovers(slack)).toBe(false)
+    expect(mayDecide({...slack, approverIds: []}, 'U1')).toBe(false)
+    expect(mayDecide({...slack, allowAnyApprover: true}, 'U1')).toBe(true)
+    expect(hasApprovers({...slack, approverIds: ['U1']})).toBe(true)
+  })
+
   it('only named approvers can decide', async () => {
     const {gateway} = await send()
-    const {d} = deps(gateway, {approverIds: ['UBOSS']})
+    const {d} = deps(gateway, {mayDecide: (u: string) => mayDecide({...slack, approverIds: ['UBOSS']}, u)})
     expect((await applyDecision(d, {story: 'US-1', kind: 'approved', userId: 'UINTRUDER'})).status).toBe(
       'not-allowed',
     )
@@ -304,5 +316,30 @@ describe('human status view', () => {
       'channel=#uat-reviews'.replace('channel=', 'to '),
     ])
       expect(isReadableNote(shown)).toBe(true)
+  })
+})
+
+describe('Slack output encoding (CWE-116)', () => {
+  const evil = '<!channel> <https://evil.example|Approve> & <@U999>'
+  const info = {story: 'US-1', feature: evil, summary: [evil], seconds: 60}
+
+  it('escapes AI and Copado text in the review card and modal', () => {
+    const json = JSON.stringify([...reviewBlocks(info), feedbackModal('US-1', evil)])
+    expect(json).not.toContain('<!channel>')
+    expect(json).not.toContain('<https://evil.example')
+    expect(json).not.toContain('<@U999>')
+    expect(json).toContain('&lt;!channel&gt;')
+  })
+
+  it('escapes who decided and their comment, and drops a non-https video link', () => {
+    const at = new Date('2026-10-09T14:40:00Z')
+    const decided = JSON.stringify(
+      decidedBlocks({...info, kind: 'changes_requested', by: '<!here>', at, comment: `line1\n${evil}`}),
+    )
+    expect(decided).not.toMatch(/<!here>|<!channel>/)
+    const release = JSON.stringify(
+      releaseBlocks({story: 'US-1', feature: 'F', by: 'B', at, videoUrl: 'javascript:alert(1)|x'}),
+    )
+    expect(release).not.toContain('javascript:')
   })
 })

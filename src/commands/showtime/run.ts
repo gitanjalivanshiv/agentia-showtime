@@ -1,8 +1,8 @@
-import {Args, Flags} from '@oclif/core'
+import {Flags} from '@oclif/core'
 
 import {createAgentiaClient} from '../../agentia/client.js'
 import {Copado} from '../../agentia/copado.js'
-import {ShowtimeCommand} from '../../base-command.js'
+import {ShowtimeCommand, storyArg} from '../../base-command.js'
 import {loadConfig, projectRoot} from '../../config.js'
 import {PipelineError, realStages, runPipeline, type RunResult, type StageName} from '../../pipeline.js'
 import {LockBusyError} from '../../lock.js'
@@ -11,7 +11,7 @@ export default class RunCommand extends ShowtimeCommand {
   static override id = 'showtime:run'
   static override description =
     'The demo command: script → record → render → send, one progress line per stage. Records in the UAT org and posts to Slack.'
-  static override args = {story: Args.string({description: 'Story name (US-0000036)', required: true})}
+  static override args = {story: storyArg('Story name (US-0000036)')}
   static override flags = {
     'skip-send': Flags.boolean({description: 'Stop after the video; do not post to Slack'}),
     from: Flags.string({

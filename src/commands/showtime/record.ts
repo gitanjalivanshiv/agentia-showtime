@@ -1,10 +1,10 @@
 import path from 'node:path'
 
-import {Args, Flags} from '@oclif/core'
+import {Flags} from '@oclif/core'
 
 import {createAgentiaClient} from '../../agentia/client.js'
 import {Copado} from '../../agentia/copado.js'
-import {ShowtimeCommand} from '../../base-command.js'
+import {ShowtimeCommand, storyArg} from '../../base-command.js'
 import {loadConfig, projectRoot} from '../../config.js'
 import {LockBusyError} from '../../lock.js'
 import {recordStory} from '../../pipeline.js'
@@ -16,7 +16,7 @@ export default class RecordCommand extends ShowtimeCommand {
   static override id = 'showtime:record'
   static override description =
     'Run the demo script in the UAT org with Robotic Testing and save one clean screenshot per step.'
-  static override args = {story: Args.string({description: 'Story name (US-0000036)', required: true})}
+  static override args = {story: storyArg('Story name (US-0000036)')}
   static override flags = {
     'dry-run': Flags.boolean({description: 'Write the Robot file only; do not upload or run anything'}),
   }

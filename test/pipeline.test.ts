@@ -205,6 +205,26 @@ describe('MCP server', () => {
     expect(done.stages).toHaveLength(4)
     expect(log).toHaveLength(4)
   })
+  it('rejects traversal, flag-like stories and unknown fields before touching a path or Copado', async () => {
+    // A file outside .showtime that a traversal would reach.
+    fs.writeFileSync(path.join(root, 'secret.md'), 'TOP SECRET')
+    const log: string[] = []
+    const client = await connect(fakeStages(log))
+    const calls: Array<[string, Record<string, unknown>]> = [
+      ['showtime_feedback', {story: '../../secret'}],
+      ['showtime_feedback', {story: '/etc/passwd'}],
+      ['showtime_status', {story: '..'}],
+      ['showtime_run', {story: '--help', confirm: true}],
+      ['showtime_run', {story: 'US-1', confirm: true, extra: 'x'}],
+      ['showtime_script_preview', {story: 'US-1', hint: 'x'.repeat(5000)}],
+    ]
+    for (const [name, args] of calls) {
+      const r = (await client.callTool({name, arguments: args})) as {isError?: boolean}
+      expect(r.isError, `${name} ${JSON.stringify(args).slice(0, 60)}`).toBe(true)
+      expect(text(r)).not.toContain('TOP SECRET')
+    }
+    expect(log).toEqual([])
+  })
   it('showtime_run reports a failed stage as an error', async () => {
     const client = await connect(fakeStages([], 'render'))
     const r = (await client.callTool({name: 'showtime_run', arguments: {story: 'US-1', confirm: true}})) as {
@@ -288,5 +308,22 @@ describe('skill', () => {
     expect(md).toMatch(/Never mark a story approved yourself/)
     expect(md).toMatch(/Never promote or deploy on the business owner's behalf/)
     expect(md).toMatch(/Ask before `showtime_run`/)
+  })
+})
+
+describe('install-skill does not follow symlinks', () => {
+  it('refuses to replace a skills folder that is a symlink to somewhere else', () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'showtime-proj-'))
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'showtime-else-'))
+    try {
+      fs.writeFileSync(path.join(elsewhere, 'keep.txt'), 'precious')
+      fs.mkdirSync(path.join(project, '.agents', 'skills'), {recursive: true})
+      fs.symlinkSync(elsewhere, path.join(project, '.agents', 'skills', 'showtime'))
+      expect(() => installSkill(project, 'agents')).toThrow(/symlink/)
+      expect(fs.readFileSync(path.join(elsewhere, 'keep.txt'), 'utf8')).toBe('precious')
+    } finally {
+      fs.rmSync(project, {recursive: true, force: true})
+      fs.rmSync(elsewhere, {recursive: true, force: true})
+    }
   })
 })

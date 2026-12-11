@@ -9,7 +9,7 @@ import {describeCommand, FakeAgentiaClient} from '../src/agentia/client.js'
 import {Copado} from '../src/agentia/copado.js'
 import {LockBusyError, withOrgLock} from '../src/lock.js'
 import {parseOutput} from '../src/record/parse.js'
-import {recordShow} from '../src/record/record.js'
+import {readArtifacts, recordShow} from '../src/record/record.js'
 import {esc, generateRobot, stepKeyword} from '../src/record/robot.js'
 import {parseScriptYaml} from '../src/script/generate.js'
 
@@ -172,5 +172,89 @@ describe('recordShow (fake Agentia)', () => {
     expect(rec.failed).toContain(script.steps[1]!.id)
     expect(rec.failed).toContain(script.steps[2]!.id)
     expect(rec.failed).not.toContain(script.steps[0]!.id)
+  })
+})
+
+describe('recording hardening', () => {
+  let root: string
+  beforeEach(() => void (root = fs.mkdtempSync(path.join(os.tmpdir(), 'showtime-rec2-'))))
+  afterEach(() => fs.rmSync(root, {recursive: true, force: true}))
+
+  it('never writes a frame for a step id from the run log that is not in the script (path traversal)', async () => {
+    const ok = script.steps.map((s) => [s.id, true] as [string, boolean])
+    const evilXml = outputXml([['../../../escaped', true], ...ok]).replace(
+      '<robot>',
+      `<robot>${msg('SHOWTIME_STEP_START:not-in-script')}${shot('x')}${msg('SHOWTIME_STEP:not-in-script:True')}`,
+    )
+    const client = new FakeAgentiaClient({
+      'testing job upload': {result: {}},
+      'testing build run': (args: string[]) => {
+        const out = args[args.indexOf('--save-artifacts') + 1] as string
+        const files: Record<string, Uint8Array> = {'output.xml': new TextEncoder().encode(evilXml)}
+        for (const [id] of ok) files[`screenshots/shot-${id}.png`] = new Uint8Array([137, 80, 78, 71])
+        files['screenshots/x.png'] = new Uint8Array([1])
+        fs.writeFileSync(out, zipSync(files))
+        return {result: {build: {data: {id: 1}}}}
+      },
+    })
+    const rec = await recordShow({
+      root,
+      script: {...script, story: {name: 'US-1', title: 't'}},
+      copado: new Copado(client, root),
+      crtProjectId: 1,
+      crtJobId: 2,
+      frontdoor: async () => 'https://example.invalid/',
+    })
+    expect(rec.steps.map((s) => s.id)).toEqual(script.steps.map((s) => s.id))
+    expect(fs.readdirSync(path.join(root, '.showtime/shows/US-1/frames'))).toHaveLength(script.steps.length)
+    expect(fs.existsSync(path.join(root, 'escaped.png'))).toBe(false)
+    expect(fs.readdirSync(root)).toEqual(['.showtime'])
+  })
+
+  it('caps the archive and each unpacked entry (zip bombs)', () => {
+    const zip = zipSync({'output.xml': new Uint8Array(5000), 'screenshots/a.png': new Uint8Array(10)})
+    expect(() => readArtifacts(zip, () => true, {archive: 10, outputXml: 1e6, screenshot: 1e6})).toThrow(
+      /larger than/,
+    )
+    expect(() => readArtifacts(zip, () => true, {archive: 1e6, outputXml: 1000, screenshot: 1e6})).toThrow(
+      /over the size limit/,
+    )
+    expect(Object.keys(readArtifacts(zip, (n) => n === 'output.xml'))).toEqual(['output.xml'])
+  })
+})
+
+describe('robot escaping (no keyword injection from AI text)', () => {
+  const base = {id: 'x', caption: 'c', narration: 'one two three'} as const
+
+  it('turns tabs, newlines and other control characters into plain spaces', () => {
+    const out = esc('Save\tEvaluate\t__import__("os").system("id")\r\nLog    x')
+    expect(out).not.toMatch(/[\t\r\n]|\s{2,}/)
+  })
+
+  it('escapes variables, comments and a leading named argument', () => {
+    expect(esc('${FRONTDOOR_URL}')).toBe('\\${FRONTDOOR_URL}')
+    expect(esc('#comment')).toBe('\\#comment')
+    expect(esc('timeout=1s')).toBe('timeout\\=1s')
+  })
+
+  it('only lets a duration through to Sleep', () => {
+    expect(stepKeyword({...base, action: 'wait', target: 'x', value: '3s'})).toBe('Sleep    3s')
+    expect(stepKeyword({...base, action: 'wait', target: 'x', value: '1s    Evaluate    1'})).toBe(
+      'Sleep    2s',
+    )
+  })
+
+  it('rejects scripts whose text holds control characters', () => {
+    const bad = {
+      ...script,
+      steps: script.steps.map((s, i) => (i === 0 ? {...s, target: 'Save\tEvaluate'} : s)),
+    }
+    expect(() => parseScriptYaml(JSON.stringify(bad))).toThrow(/control characters/)
+  })
+
+  it('never interpolates the page URL into Python', () => {
+    const robot = generateRobot(script)
+    expect(robot).not.toContain("'''")
+    expect(robot).toContain('urlsplit($url)')
   })
 })

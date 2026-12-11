@@ -1,5 +1,6 @@
 import {z} from 'zod'
 
+import {assertStoryName} from '../security/index.js'
 import type {AgentiaClient} from './client.js'
 
 /** Typed, permissive views over the Agentia JSON we rely on. Unknown fields are ignored. */
@@ -83,18 +84,22 @@ export class Copado {
   async listStories(o: {title?: string} = {}): Promise<Story[]> {
     const args = ['cicd', 'work', 'list', '--page-size', '100', ...(o.title ? ['--title', o.title] : [])]
     const r = await this.client.run(args, {cwd: this.cwd, schema: workListSchema})
-    return r.data
+    return r.data.slice(0, 100)
   }
 
   async getStory(idOrName: string): Promise<Story> {
-    return this.client.run(['cicd', 'work', 'get', idOrName], {cwd: this.cwd, schema: storySchema})
+    // A value starting with `-` would be read as a flag; anything else could end up in a path.
+    return this.client.run(['cicd', 'work', 'get', assertStoryName(idOrName)], {
+      cwd: this.cwd,
+      schema: storySchema,
+    })
   }
 
   /** Promotions that include a story. `--work-id` takes the story's record ID, not its name. Read-only. */
   async storyPromotions(idOrName: string): Promise<Promotion[]> {
     const story = await this.getStory(idOrName)
     const r = await this.client.run(
-      ['cicd', 'promotion', 'list', '--work-id', story.id, '--page-size', '50'],
+      ['cicd', 'promotion', 'list', `--work-id=${assertStoryName(story.id)}`, '--page-size', '50'],
       {cwd: this.cwd, schema: promotionListSchema},
     )
     return r.data
@@ -103,7 +108,7 @@ export class Copado {
   /** Single-turn Copado AI call. `content` is the answer; the CLI's `completed` flag is unreliable. */
   async ask(agent: 'plan' | 'knowledge', prompt: string): Promise<string> {
     const r = await this.client.run(
-      ['ai', 'agent', 'ask', '--agent', agent, '--no-stream', '--no-credential-sync', '-p', prompt],
+      ['ai', 'agent', 'ask', '--agent', agent, '--no-stream', '--no-credential-sync', `--prompt=${prompt}`],
       {cwd: this.cwd, schema: askSchema, timeoutMs: 120_000},
     )
     return r.content
@@ -126,8 +131,7 @@ export class Copado {
         String(jobId),
         '-p',
         String(projectId),
-        '--replace',
-        `${localFile}:${remoteName}`,
+        `--replace=${localFile}:${remoteName}`,
         '--message',
         'Showtime recording',
       ],
@@ -173,9 +177,9 @@ export class Copado {
         'cicd',
         'work',
         'update',
-        story.id,
-        '--technical-specifications',
-        merge(story.technicalSpecifications),
+        assertStoryName(story.id),
+        // `=` form: the note is free text and may start with `-`.
+        `--technical-specifications=${merge(story.technicalSpecifications)}`,
       ],
       {cwd: this.cwd},
     )

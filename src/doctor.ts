@@ -8,6 +8,7 @@ import {Copado} from './agentia/copado.js'
 import {loadConfig} from './config.js'
 import {loadDotEnv} from './env.js'
 import {checkSfOrg} from './record/frontdoor.js'
+import {overrideSlackApiUrl, redactSecrets, sanitizeForLog} from './security/index.js'
 import {FFMPEG_INSTALL_HINT, type FfmpegInfo, resolveFfmpeg} from './util/ffmpeg.js'
 
 export type CheckStatus = 'ok' | 'warn' | 'fail'
@@ -48,7 +49,7 @@ export function envKeys(root: string): Set<string> {
 }
 
 async function listSayVoices(): Promise<string[] | undefined> {
-  const r = await execa('say', ['-v', '?'], {reject: false, timeout: 15_000})
+  const r = await execa('say', ['-v', '?'], {reject: false, timeout: 15_000, maxBuffer: 1024 * 1024})
   if (r.failed || typeof r.stdout !== 'string') return undefined
   return r.stdout
     .split('\n')
@@ -59,12 +60,12 @@ async function listSayVoices(): Promise<string[] | undefined> {
 async function slackAuthTest(botToken: string): Promise<{ok: boolean; detail: string}> {
   try {
     const {WebClient} = await import('@slack/web-api')
-    const r = await new WebClient(botToken, {slackApiUrl: process.env.SLACK_API_URL}).auth.test()
+    const r = await new WebClient(botToken, {slackApiUrl: overrideSlackApiUrl()}).auth.test()
     return {ok: true, detail: `connected to ${r.team ?? 'the workspace'} as ${r.user ?? 'the app'}`}
   } catch (e) {
     return {
       ok: false,
-      detail: `Slack rejected the token (${e instanceof Error ? e.message.slice(0, 80) : 'unknown error'})`,
+      detail: `Slack rejected the token (${e instanceof Error ? redactSecrets(sanitizeForLog(e.message, 80)) : 'unknown error'})`,
     }
   }
 }
@@ -285,6 +286,34 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
             detail: r.detail,
             fix: 'Reinstall the app to the workspace and copy the new Bot User OAuth Token into .env.',
           },
+    )
+  }
+
+  if (loaded.ok) {
+    const slack = loaded.config.slack
+    add(
+      slack.allowAnyApprover === true
+        ? {
+            id: 'approvers',
+            label: 'Approvers',
+            status: 'warn',
+            detail: 'allowAnyApprover is on: anyone in the review channel can approve',
+            fix: 'List the business owners in "slack.approverIds" and remove "allowAnyApprover".',
+          }
+        : slack.approverIds?.length
+          ? {
+              id: 'approvers',
+              label: 'Approvers',
+              status: 'ok',
+              detail: `${slack.approverIds.length} named approver(s)`,
+            }
+          : {
+              id: 'approvers',
+              label: 'Approvers',
+              status: 'fail',
+              detail: 'no approvers configured, so nobody can approve and `serve` will not start',
+              fix: 'Add Slack member IDs to "slack.approverIds" in .showtime/config.json (Slack profile → ⋮ → Copy member ID), or run `agentia showtime init --force --approver <ID>`.',
+            },
     )
   }
 

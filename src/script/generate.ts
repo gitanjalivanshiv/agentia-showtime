@@ -46,7 +46,11 @@ export function buildPrompt(story: Story, uatEnvironment: string, hint?: string)
 }
 
 /** Models wrap JSON in fences or prose. Take the outermost {...}. */
+/** Longest AI answer we try to parse (CWE-770). */
+export const MAX_AI_ANSWER_CHARS = 100_000
+
 export function extractJson(text: string): unknown {
+  if (text.length > MAX_AI_ANSWER_CHARS) throw new Error('the AI answer is too long')
   const cleaned = text.replace(/```(?:json)?/gi, '')
   const start = cleaned.indexOf('{')
   const end = cleaned.lastIndexOf('}')

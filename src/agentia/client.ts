@@ -1,6 +1,8 @@
 import {execa} from 'execa'
 import type {ZodType} from 'zod'
 
+import {overrideBin, redactSecrets, sanitizeForLog} from '../security/index.js'
+
 /**
  * The only way Showtime talks to Copado: spawn the public `agentia` binary with `--json`
  * and parse stdout. It never imports Agentia internals. See docs/agentia-commands.md.
@@ -67,7 +69,12 @@ export function unwrap<T>(doc: unknown, exitCode: number, args: string[], schema
   const d = doc as {result?: unknown; error?: Record<string, unknown>}
   if (d.error) {
     const e = d.error
-    throw new AgentiaError(typeof e.message === 'string' ? e.message : 'agentia command failed', {
+    // CLI error text can echo request details: one line, secrets masked.
+    const msg =
+      typeof e.message === 'string'
+        ? redactSecrets(sanitizeForLog(e.message, 1000))
+        : 'agentia command failed'
+    throw new AgentiaError(msg, {
       command,
       exitCode,
       errorName: typeof e.name === 'string' ? e.name : undefined,
@@ -117,7 +124,12 @@ export class ProcessAgentiaClient implements AgentiaClient {
     const command = describeCommand(args)
     if (proc.timedOut) throw new AgentiaError(`Timed out after ${Math.round(timeoutMs / 1000)} s`, {command})
     if (proc.failed && proc.exitCode === undefined) {
-      throw new AgentiaError(`Could not run agentia: ${proc.shortMessage}`, {command})
+      throw new AgentiaError(
+        `Could not run agentia: ${redactSecrets(sanitizeForLog(proc.shortMessage, 300))}`,
+        {
+          command,
+        },
+      )
     }
     const doc = parseStdout(typeof proc.stdout === 'string' ? proc.stdout : '')
     return unwrap(doc, proc.exitCode ?? 1, args, options.schema)
@@ -152,7 +164,10 @@ export class FakeAgentiaClient implements AgentiaClient {
   }
 }
 
-/** `SHOWTIME_AGENTIA_BIN` points at a stand-in binary (fakes, demos). */
+/**
+ * `SHOWTIME_AGENTIA_BIN` points at a stand-in binary (fakes, rehearsals). It is honoured only under NODE_ENV=test or
+ * `--allow-custom-bins`, and only as an absolute path to an existing file (CWE-426); otherwise `agentia` from PATH.
+ */
 export function createAgentiaClient(cwd?: string): AgentiaClient {
-  return new ProcessAgentiaClient({bin: process.env.SHOWTIME_AGENTIA_BIN, defaultCwd: cwd})
+  return new ProcessAgentiaClient({bin: overrideBin('SHOWTIME_AGENTIA_BIN'), defaultCwd: cwd})
 }

@@ -1,10 +1,10 @@
 import path from 'node:path'
 
-import {Args, Flags} from '@oclif/core'
+import {Flags} from '@oclif/core'
 
 import {createAgentiaClient} from '../../agentia/client.js'
 import {Copado} from '../../agentia/copado.js'
-import {ShowtimeCommand} from '../../base-command.js'
+import {ShowtimeCommand, storyArg} from '../../base-command.js'
 import {loadConfig, projectRoot} from '../../config.js'
 import {PipelineError, scriptStory, type ScriptResult} from '../../pipeline.js'
 import {toYaml} from '../../script/files.js'
@@ -14,7 +14,7 @@ export default class ScriptCommand extends ShowtimeCommand {
   static override id = 'showtime:script'
   static override description =
     'Turn a story into a demo script (steps plus one narration line each). Copado AI writes it; the result is checked against a schema, with a hand-written fallback.'
-  static override args = {story: Args.string({description: 'Story name (US-0000036) or ID', required: true})}
+  static override args = {story: storyArg('Story name (US-0000036) or ID')}
   static override flags = {
     edit: Flags.boolean({description: 'Open the script in $EDITOR afterwards'}),
     'dry-run': Flags.boolean({description: 'Show the script without writing it'}),

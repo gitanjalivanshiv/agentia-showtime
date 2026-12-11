@@ -26,6 +26,20 @@ const byId = (checks: Awaited<ReturnType<typeof runDoctor>>, id: string) => chec
 const voices = async () => ['Samantha', 'Albert']
 
 describe('doctor', () => {
+  it('fails the approvers check when nobody may approve', async () => {
+    saveConfig(root, configSchema.parse({...DEFAULT_CONFIG, crtProjectId: 1001, crtJobId: 2001}))
+    const checks = await runDoctor({
+      root,
+      client: client(),
+      sayVoices: voices,
+      sfOrg: async () => ({ok: true, detail: 'ok'}),
+      ffmpeg: async () => ({path: '/usr/bin/ffmpeg', source: 'PATH', version: '7.1'}),
+      env: {},
+    })
+    expect(byId(checks, 'approvers')).toMatchObject({status: 'fail'})
+    expect(byId(checks, 'approvers')?.fix).toContain('approverIds')
+  })
+
   it('fails with install hints when no ffmpeg is found, naming a configured ffmpegPath', async () => {
     saveConfig(
       root,
@@ -54,8 +68,16 @@ describe('doctor', () => {
     expect(byId(checks, 'ffmpeg')?.fix).toContain('brew install ffmpeg')
   })
 
-  it('is all green with config, auth, ffmpeg, voice and Slack tokens', async () => {
-    saveConfig(root, configSchema.parse({...DEFAULT_CONFIG, crtProjectId: 1001, crtJobId: 2001}))
+  it('is all green with config, auth, ffmpeg, voice, Slack tokens and an approver', async () => {
+    saveConfig(
+      root,
+      configSchema.parse({
+        ...DEFAULT_CONFIG,
+        slack: {...DEFAULT_CONFIG.slack, approverIds: ['U0123ABCD']},
+        crtProjectId: 1001,
+        crtJobId: 2001,
+      }),
+    )
     fs.writeFileSync(path.join(root, '.env'), 'SLACK_BOT_TOKEN=xoxb-fake\nSLACK_APP_TOKEN=xapp-fake\n')
     const checks = await runDoctor({
       root,

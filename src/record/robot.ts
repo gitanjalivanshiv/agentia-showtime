@@ -15,16 +15,28 @@ const OBJECT_API: Record<string, string> = {
   tasks: 'Task',
 }
 
-/** Robot separates arguments with 2+ spaces, and treats `${`, `@{`, `&{`, `%{` and `\` specially. */
+/** Control characters, including the tab that Robot reads as a cell separator. */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g
+
+/**
+ * Makes untrusted text (AI output, Copado titles) a single literal Robot argument. Robot separates cells with a
+ * tab or 2+ spaces, treats `${`, `@{`, `&{`, `%{` and `\` specially, starts comments with `#`, and reads a leading
+ * `name=` as a named argument. Every one of those is neutralised, so the text can never add a keyword.
+ */
 export function esc(value: string): string {
   return value
+    .replace(CONTROL, ' ')
     .replace(/\\/g, '\\\\')
     .replace(/([$@&%])\{/g, '\\$1{')
     .replace(/\s{2,}/g, ' ')
-    .replace(/\n/g, ' ')
-    .replace(/^#/, '\\#')
     .trim()
+    .replace(/^#/, '\\#')
+    .replace(/^([A-Za-z_][A-Za-z0-9_ ]*)=/, '$1\\=')
 }
+
+/** Durations `Sleep` accepts from a script, e.g. `2s`, `1.5 s`, `500ms`. Anything else becomes the default. */
+export const WAIT_RE = /^\d{1,3}(\.\d{1,3})?\s?(ms|s|sec|seconds?)?$/
 
 export function stepKeyword(step: Step): string {
   const target = esc(step.target)
@@ -51,7 +63,7 @@ export function stepKeyword(step: Step): string {
         : `VerifyText    ${texts[0] ?? target}`
     }
     case 'wait':
-      return `Sleep    ${value ?? '2s'}`
+      return `Sleep    ${step.value !== undefined && WAIT_RE.test(step.value.trim()) ? step.value.trim() : '2s'}`
   }
 }
 
@@ -79,7 +91,7 @@ Showtime ${esc(script.story.name)}
     SetConfig    DefaultTimeout    20s
     Showtime Login
     \${url}=    GetUrl
-    \${base}=    Evaluate    '/'.join('''\${url}'''.split('/')[:3])
+    \${base}=    Evaluate    '%s://%s' % urllib.parse.urlsplit($url)[:2]    modules=urllib.parse
     Set Suite Variable    \${BASE}    \${base}
 ${steps}
 
