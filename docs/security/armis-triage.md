@@ -2,9 +2,19 @@
 
 Armis reported **24 findings** for this repo (14 High, 7 Medium, 3 Low/Info) but we do not have the per-finding
 `findings.csv`. This table rebuilds the list from `npm audit` (run 11 Dec 2026), `npm ls`, and a manual review of
-every place that touches files, spawns processes, logs, renders HTML/Slack/Markdown, or exposes an MCP tool.
-Semgrep, OSV-Scanner, zizmor and license-checker are still to run (they need installing). When the Armis CSV
-arrives, cross-check it against this table and close any gaps.
+every place that touches files, spawns processes, logs, renders HTML/Slack/Markdown, or exposes an MCP tool,
+plus Semgrep 1.189 (`p/javascript`, `p/typescript`, `p/nodejs`, `p/owasp-top-ten`, `p/secrets`), OSV-Scanner 2.7.1,
+zizmor 1.33.1 and license-checker. When the Armis CSV arrives, cross-check it against this table and close any gaps.
+
+Baseline scanner results (11 Dec 2026, before any fix):
+
+| Tool | Result |
+|---|---|
+| Semgrep | 5 findings, all `github-actions-mutable-action-tag` (#1). No code findings: the code issues below come from the manual review. |
+| zizmor | 10: 5 High `unpinned-uses` (#1), 3 Medium `excessive-permissions` (#2), 2 Medium `artipacked` (#38) |
+| OSV-Scanner | 12 vulnerable packages, the same set as npm audit (#3–6, #23–26) |
+| npm audit | 27 entries (1 Critical, 3 High, 23 Medium), counting parents that only carry a vulnerable child |
+| license-checker | 494 packages. Restricted: `ffmpeg-static` GPL-3.0-or-later (#7). Other non-permissive licences, all fine: `lightningcss` MPL-2.0 (dev-only, via vitest → vite; file-level copyleft, not bundled); `parse-cache-control` BSD (goes away with `ffmpeg-static`); `spdx-exceptions` CC-BY-3.0 (data, dev-only). No component points to `SEE-LICENSE-IN-LICENSE.md`. |
 
 Assumptions used when grading: MCP tool inputs come from an AI agent that may be prompt-injected; Copado story
 text, Copado AI output, Slack payloads and Robotic Testing artifacts are all untrusted data.
@@ -52,6 +62,7 @@ Final statuses (Fixed + commit) are filled in at Step 6.
 | 34 | manual | — | CWE-73 | CLI `--fallback <file>`, `install-skill --dir` | **Accept** with normalisation. The user chooses these paths on the command line; they are not reachable from MCP. | `path.resolve` and refuse to write through a symlink in `install-skill`. | 3 |
 | 35 | brief §5 | — | CWE-306 | Agentforce REST endpoint | **N/A.** The stretch REST API was never built; Review Hub runs only over Slack Socket Mode (outbound connection, no listening port). | — | — |
 | 36 | manual | Info | — | `npm run lint` fails locally | Housekeeping. ESLint scans the git-ignored `local/` folder. CI (clean clone) is not affected. | Add `local/` to the ESLint ignores. | 1 |
+| 38 | zizmor | Medium | CWE-522 | `.github/workflows/ci.yml` `actions/checkout` ×2 | Fix. `persist-credentials` defaults to true, so the job token stays in `.git/config` for later steps. | `persist-credentials: false`. | 1 |
 | 37 | brief §4 Step 5 | — | CWE-798 | Git history (29 commits) | Pending. Armis scanned only the latest commit. A grep of tracked files at HEAD found only placeholder tokens (`xoxb-your-bot-token`, `xoxb-fake`). | gitleaks over the full history. | 5 |
 
 ## Counts (pre-fix)
@@ -60,7 +71,7 @@ Final statuses (Fixed + commit) are filled in at Step 6.
 |---|---|
 | Critical | 1 (#5) |
 | High | 14 (#1, 3, 4, 6–16) |
-| Medium | 10 (#17–26) |
+| Medium | 11 (#17–26, 38) |
 | Low / Info | 5 (#2, 27–29, 36) |
 | False positive / Accept / N/A | 6 (#30–35) |
 
