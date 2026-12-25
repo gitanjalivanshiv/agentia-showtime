@@ -28,7 +28,7 @@
     "/examples/demo/script.fallback.yaml"
   ],
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@oclif/core": "^4",
     "@slack/bolt": "^5.2.0",
     "@slack/web-api": "^8.8.0",
